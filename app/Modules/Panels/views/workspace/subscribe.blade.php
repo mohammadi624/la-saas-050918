@@ -1260,6 +1260,15 @@
                         <input type="hidden" name="gateway_driver" value="{{ $gatewayDriver }}">
                     @endif
 
+                    @if(($walletBalance ?? 0) > 0)
+                        <div class="pp-terms-row" style="background:#eff6ff;border-color:#bfdbfe;color:#1e3a8a;">
+                            <label class="pp-terms-lbl" style="color:#1e3a8a;">
+                                <input type="checkbox" name="use_wallet" value="1">
+                                <span>استفاده از موجودی کیف پول ({{ number_format((int) $walletBalance) }} {{ $currencyLabel }})</span>
+                            </label>
+                        </div>
+                    @endif
+
                     @if($termsRequired)
                         <div class="pp-terms-row">
                             <label class="pp-terms-lbl">

@@ -14,9 +14,11 @@ use Sazeh\Core\Console\InstallCommand;
 use Sazeh\Core\Console\SyncCommand;
 use Sazeh\Core\Http\Middleware\AuthorizePage;
 use Sazeh\Core\Http\Middleware\AuthorizePermission;
+use Sazeh\Core\Http\Middleware\EnsureActiveSubscription;
 use Sazeh\Core\Http\Middleware\EnsureContext;
 use Sazeh\Core\Menu\MenuService;
 use Sazeh\Core\Modules\ModuleRegistry;
+use Sazeh\Core\Plugins\DomainPluginRegistry;
 use Sazeh\Core\Sms\LogSmsGateway;
 use Sazeh\Core\Sms\SmsGateway;
 use Sazeh\Core\Tenancy\CurrentContext;
@@ -40,6 +42,7 @@ class SazehServiceProvider extends ServiceProvider
             return $registry;
         });
 
+        $this->app->singleton(DomainPluginRegistry::class);
         $this->app->singleton(EntitlementService::class);
         // وابسته به کاربر و درخواست: برای هر درخواست (و هر Job در Octane/Queue) نمونهٔ جدید
         $this->app->scoped(CurrentContext::class);
@@ -62,6 +65,7 @@ class SazehServiceProvider extends ServiceProvider
         $router->aliasMiddleware('sazeh.context', EnsureContext::class);
         $router->aliasMiddleware('sazeh.page', AuthorizePage::class);
         $router->aliasMiddleware('sazeh.can', AuthorizePermission::class);
+        $router->aliasMiddleware('sazeh.subscribed', EnsureActiveSubscription::class);
         $router->middlewareGroup('sazeh', [EnsureContext::class, AuthorizePage::class]);
 
         // ثبت Routeهای همهٔ ماژول‌ها (از جمله هسته)

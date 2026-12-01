@@ -53,6 +53,28 @@ class PlatformConfigServiceProvider extends ServiceProvider
             $this->app->singleton(\App\Modules\Media\Services\MediaService::class);
         }
 
+        foreach ([
+            'packages/sazeh-core/src/Plugins/DomainPluginRegistry.php' => \Sazeh\Core\Plugins\DomainPluginRegistry::class,
+            'packages/sazeh-core/src/Http/Middleware/EnsureActiveSubscription.php' => \Sazeh\Core\Http\Middleware\EnsureActiveSubscription::class,
+            'app/Modules/Panels/Services/CouponService.php' => \App\Modules\Panels\Services\CouponService::class,
+            'app/Modules/Panels/Services/UnifiedCheckoutService.php' => \App\Modules\Panels\Services\UnifiedCheckoutService::class,
+        ] as $rel => $cls) {
+            $file = base_path($rel);
+            if (file_exists($file) && ! class_exists($cls)) {
+                require_once $file;
+            }
+        }
+        if (class_exists(\Sazeh\Core\Plugins\DomainPluginRegistry::class)
+            && ! $this->app->bound(\Sazeh\Core\Plugins\DomainPluginRegistry::class)) {
+            $this->app->singleton(\Sazeh\Core\Plugins\DomainPluginRegistry::class);
+        }
+        if (class_exists(\App\Modules\Panels\Services\CouponService::class)) {
+            $this->app->singleton(\App\Modules\Panels\Services\CouponService::class);
+        }
+        if (class_exists(\App\Modules\Panels\Services\UnifiedCheckoutService::class)) {
+            $this->app->singleton(\App\Modules\Panels\Services\UnifiedCheckoutService::class);
+        }
+
         $this->appendPilotModulesConfig();
     }
 
@@ -79,6 +101,7 @@ class PlatformConfigServiceProvider extends ServiceProvider
         $this->bootWalletModule();
         $this->bootBackupModule();
         $this->bootMediaModule();
+        $this->bootPilotFoundation();
         $this->syncPilotModuleMenusToCoreMenuItems();
 
         if ($this->app->runningInConsole()) {
@@ -669,6 +692,60 @@ class PlatformConfigServiceProvider extends ServiceProvider
         }
     }
 
+
+    private function bootPilotFoundation(): void
+    {
+        foreach ([
+            'packages/sazeh-core/src/Plugins/DomainPluginRegistry.php' => \Sazeh\Core\Plugins\DomainPluginRegistry::class,
+            'packages/sazeh-core/src/Http/Middleware/EnsureActiveSubscription.php' => \Sazeh\Core\Http\Middleware\EnsureActiveSubscription::class,
+            'app/Modules/Panels/Services/CouponService.php' => \App\Modules\Panels\Services\CouponService::class,
+            'app/Modules/Panels/Services/UnifiedCheckoutService.php' => \App\Modules\Panels\Services\UnifiedCheckoutService::class,
+            'app/Modules/Panels/Http/Controllers/CouponController.php' => \App\Modules\Panels\Http\Controllers\CouponController::class,
+            'app/Modules/Panels/Http/Controllers/UnifiedCheckoutController.php' => \App\Modules\Panels\Http\Controllers\UnifiedCheckoutController::class,
+            'app/Modules/Wallet/Console/ReleaseMaturedCommissionsCommand.php' => \App\Modules\Wallet\Console\ReleaseMaturedCommissionsCommand::class,
+        ] as $rel => $cls) {
+            $file = base_path($rel);
+            if (file_exists($file) && ! class_exists($cls)) {
+                require_once $file;
+            }
+        }
+
+        try {
+            if ($this->app->bound('router') && class_exists(\Sazeh\Core\Http\Middleware\EnsureActiveSubscription::class)) {
+                $this->app['router']->aliasMiddleware(
+                    'sazeh.subscribed',
+                    \Sazeh\Core\Http\Middleware\EnsureActiveSubscription::class
+                );
+            }
+        } catch (\Throwable) {
+        }
+
+        $panelViews = base_path('app/Modules/Panels/views');
+        if (is_dir($panelViews)) {
+            $this->loadViewsFrom($panelViews, 'panels');
+        }
+
+        $foundationRoutes = base_path('app/Modules/Panels/routes_core_foundation.php');
+        if (file_exists($foundationRoutes) && ! \Illuminate\Support\Facades\Route::has('admin.coupons.index')) {
+            $this->loadRoutesFrom($foundationRoutes);
+        }
+
+        if ($this->app->runningInConsole() && class_exists(\App\Modules\Wallet\Console\ReleaseMaturedCommissionsCommand::class)) {
+            $this->commands([\App\Modules\Wallet\Console\ReleaseMaturedCommissionsCommand::class]);
+        }
+
+        try {
+            if (class_exists(\Illuminate\Console\Scheduling\Schedule::class)) {
+                $this->callAfterResolving(\Illuminate\Console\Scheduling\Schedule::class, function ($schedule): void {
+                    if (method_exists($schedule, 'command')) {
+                        $schedule->command('sazeh:commissions:release')->hourly()->withoutOverlapping();
+                    }
+                });
+            }
+        } catch (\Throwable) {
+        }
+    }
+
     private function syncPilotModuleMenusToCoreMenuItems(): void
     {
         static $syncedInRequest = false;
@@ -774,6 +851,10 @@ class PlatformConfigServiceProvider extends ServiceProvider
                 [
                     'panel' => 'workspace', 'key' => 'w.media', 'title' => 'مدیریت فایل و رسانه',
                     'icon' => 'folder', 'route' => 'sazeh.media.index', 'permission' => null, 'sort' => 77, 'module' => 'media',
+                ],
+                [
+                    'panel' => 'platform', 'key' => 'p.coupons', 'title' => 'کدهای تخفیف',
+                    'icon' => 'card', 'route' => 'admin.coupons.index', 'permission' => 'panels.manage', 'sort' => 42, 'module' => 'panels',
                 ],
             ];
 

@@ -137,7 +137,72 @@ class SazehPilotCoreTest extends TestCase
             });
         }
 
+        if (Schema::hasTable('core_workspaces')) {
+            if (!Schema::hasColumn('core_workspaces', 'uuid')) {
+                Schema::table('core_workspaces', function (Blueprint $table) {
+                    $table->string('uuid', 36)->nullable();
+                });
+            }
+            if (!Schema::hasColumn('core_workspaces', 'deleted_at')) {
+                Schema::table('core_workspaces', function (Blueprint $table) {
+                    $table->timestamp('deleted_at')->nullable();
+                });
+            }
+        }
+
+        if (!Schema::hasTable('core_plans')) {
+            Schema::create('core_plans', function (Blueprint $table) {
+                $table->id();
+                $table->string('code')->nullable();
+                $table->string('title')->nullable();
+                $table->unsignedInteger('storage_mb')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('core_wallets')) {
+            Schema::create('core_wallets', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('public_account_id')->index();
+                $table->unsignedBigInteger('available_minor')->default(0);
+                $table->unsignedBigInteger('pending_minor')->default(0);
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('core_wallet_transactions')) {
+            Schema::create('core_wallet_transactions', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('wallet_id')->index();
+                $table->unsignedBigInteger('public_account_id')->index();
+                $table->string('kind', 64);
+                $table->string('direction', 16);
+                $table->unsignedBigInteger('amount_minor')->default(0);
+                $table->string('status', 32)->default('released');
+                $table->string('reference_code', 120)->nullable()->index();
+                $table->string('description', 255)->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('core_plan_features')) {
+            Schema::create('core_plan_features', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('plan_id')->index();
+                $table->string('feature', 64);
+                $table->boolean('enabled')->default(true);
+                $table->unsignedInteger('limit_value')->default(0);
+                $table->boolean('is_unlimited')->default(false);
+            });
+        }
+
         app(MediaService::class)->ensureSchema();
+        if (class_exists(\App\Modules\Panels\Services\CouponService::class)) {
+            app(\App\Modules\Panels\Services\CouponService::class)->ensureSchema();
+        }
+        if (class_exists(\App\Modules\Panels\Services\UnifiedCheckoutService::class)) {
+            app(\App\Modules\Panels\Services\UnifiedCheckoutService::class)->ensureSchema();
+        }
     }
 
     public function test_core_routes_and_modules_are_registered(): void
@@ -409,6 +474,242 @@ class SazehPilotCoreTest extends TestCase
                 DB::table('core_workspaces')->where('id', $wsId)->delete();
             }
             if ($planId) DB::table('core_plans')->where('id', $planId)->delete();
+        }
+    }
+
+    public function test_domain_plugin_registry_collects_contracts_and_filters_by_mode(): void
+    {
+        /** @var \Sazeh\Core\Plugins\DomainPluginRegistry $registry */
+        $registry = app(\Sazeh\Core\Plugins\DomainPluginRegistry::class);
+
+        $plugin = new class implements \Sazeh\Core\Contracts\DomainPluginContract {
+            public function key(): string { return 'real_estate_test'; }
+            public function supportedModes(): array { return ['saas_multi_tenant', 'marketplace']; }
+            public function homeRoute(): ?string { return 'estate.home'; }
+            public function settingsSchema(): array { return ['label' => 'تنظیمات املاک', 'fields' => []]; }
+            public function publicActorRoles(): array { return ['buyer' => 'خریدار']; }
+            public function billableFeatures(): array { return ['max_listings' => ['label' => 'سقف آگهی', 'type' => 'quota']]; }
+            public function payableTypes(): array { return ['listing_upgrade' => 'ارتقای آگهی']; }
+            public function domainEvents(): array { return ['listing.published']; }
+        };
+
+        $registry->register($plugin);
+
+        $this->assertTrue($registry->has('real_estate_test'));
+        $this->assertArrayHasKey('real_estate_test', $registry->forMode('saas_multi_tenant'));
+        $this->assertArrayNotHasKey('real_estate_test', $registry->forMode('single_owner'));
+        $this->assertArrayHasKey('max_listings', $registry->allBillableFeatures());
+        $this->assertArrayHasKey('listing_upgrade', $registry->allPayableTypes());
+        $this->assertSame('estate.home', $registry->homeRoute('real_estate_test'));
+    }
+
+    public function test_unified_checkout_coupon_wallet_sandbox_refund_and_commission_flow(): void
+    {
+        /** @var \App\Modules\Panels\Services\CouponService $coupons */
+        $coupons = app(\App\Modules\Panels\Services\CouponService::class);
+        $coupons->ensureSchema();
+
+        /** @var \Sazeh\Core\Services\WalletReferralService $wallet */
+        $wallet = app(\Sazeh\Core\Services\WalletReferralService::class);
+
+        /** @var \App\Modules\Panels\Services\UnifiedCheckoutService $checkout */
+        $checkout = app(\App\Modules\Panels\Services\UnifiedCheckoutService::class);
+        $checkout->ensureSchema();
+
+        $buyerId = DB::table('users')->insertGetId([
+            'name' => 'خریدار یکپارچه',
+            'email' => 'uc_' . Str::lower(Str::random(6)) . '@example.test',
+            'mobile' => '0912' . random_int(1000000, 9999999),
+            'password' => Hash::make('Secret@12345'),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $couponCode = 'TST' . strtoupper(Str::random(5));
+        DB::table('core_coupons')->insert([
+            'code' => $couponCode,
+            'title' => 'تخفیف ۲۰٪ تست',
+            'type' => 'percent',
+            'value' => 20,
+            'max_discount_minor' => 0,
+            'min_purchase_minor' => 10000,
+            'max_uses' => 5,
+            'used_count' => 0,
+            'per_user_limit' => 2,
+            'scope' => 'all',
+            'is_active' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $txUuid = null;
+        try {
+            // شارژ کیف پول کاربر به مبلغ ۳۰٬۰۰۰ تومان
+            $wallet->creditForUser($buyerId, 30000, 'manual_charge', 'CHG-TEST-1', 'شارژ تست');
+            $this->assertSame(30000, $wallet->getAvailableBalanceForUser($buyerId));
+
+            $paidState = (object) ['paid' => false, 'amount' => 0, 'gateway' => '', 'ref' => ''];
+            $payable = new class($buyerId, $paidState) implements \Sazeh\Core\Contracts\PayableContract {
+                public function __construct(private int $uid, public object $state) {}
+                public function payableType(): string { return 'plugin_order'; }
+                public function payableId(): int|string { return 777; }
+                public function workspaceId(): ?int { return null; }
+                public function payerUserId(): ?int { return $this->uid; }
+                public function grossAmountMinor(): int { return 100000; }
+                public function description(): string { return 'سفارش تست افزونه'; }
+                public function referralCode(): ?string { return null; }
+                public function markAsPaid(string $gatewayDriver, string $referenceId, int $paidAmountMinor): void {
+                    $this->state->paid = true;
+                    $this->state->gateway = $gatewayDriver;
+                    $this->state->ref = $referenceId;
+                    $this->state->amount = $paidAmountMinor;
+                }
+                public function markAsFailed(string $reason): void {}
+            };
+
+            // ۱۰۰٬۰۰۰ - ۲۰٪ تخفیف (۲۰٬۰۰۰) - ۳۰٬۰۰۰ کیف پول = ۵۰٬۰۰۰ قابل پرداخت درگاه
+            $init = $checkout->initiatePayment($payable, [
+                'promo_code' => $couponCode,
+                'use_wallet' => true,
+                'gateway_driver' => 'sandbox',
+            ]);
+
+            $this->assertTrue($init['ok']);
+            $this->assertFalse($init['paid_immediately']);
+            $tx = $init['transaction'];
+            $txUuid = (string) $tx->uuid;
+            $this->assertSame(20000, (int) $tx->discount_amount_minor);
+            $this->assertSame(30000, (int) $tx->wallet_used_minor);
+            $this->assertSame(50000, (int) $tx->gateway_amount_minor);
+            $this->assertSame(0, $wallet->getAvailableBalanceForUser($buyerId));
+
+            // تایید بازگشت موفق درگاه
+            $verify = $checkout->verifyCallback($txUuid, ['Status' => 'OK'], $payable);
+            $this->assertTrue($verify['ok']);
+            $this->assertTrue($paidState->paid);
+            $this->assertSame(80000, $paidState->amount);
+
+            // شمارش مصرف کوپن
+            $usedCount = (int) DB::table('core_coupons')->where('code', $couponCode)->value('used_count');
+            $this->assertSame(1, $usedCount);
+
+            // استرداد کامل به کیف پول + برگشت مصرف کوپن
+            $refund = $checkout->refundTransaction($txUuid, 'لغو تست سفارش');
+            $this->assertTrue($refund['ok']);
+            $this->assertSame(80000, $refund['refunded_amount_minor']);
+            $this->assertSame(80000, $wallet->getAvailableBalanceForUser($buyerId));
+
+            $usedAfterRefund = (int) DB::table('core_coupons')->where('code', $couponCode)->value('used_count');
+            $this->assertSame(0, $usedAfterRefund);
+        } finally {
+            if ($txUuid) {
+                DB::table('core_payable_transactions')->where('uuid', $txUuid)->delete();
+                DB::table('core_coupon_redemptions')->where('reference_code', $txUuid)->delete();
+            }
+            DB::table('core_coupons')->where('code', $couponCode)->delete();
+            $accId = DB::table('core_public_accounts')->where('user_id', $buyerId)->value('id');
+            if ($accId) {
+                DB::table('core_wallet_transactions')->where('public_account_id', $accId)->delete();
+                DB::table('core_wallets')->where('public_account_id', $accId)->delete();
+                DB::table('core_public_accounts')->where('id', $accId)->delete();
+            }
+            DB::table('users')->where('id', $buyerId)->delete();
+        }
+    }
+
+    public function test_entitlement_quota_and_subscription_lifecycle_statuses(): void
+    {
+        if (!Schema::hasTable('panel_orders')) {
+            Schema::create('panel_orders', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('workspace_id');
+                $table->string('status', 32)->default('pending');
+                $table->timestamp('ends_at')->nullable();
+                $table->longText('meta')->nullable();
+                $table->longText('selected_addons')->nullable();
+                $table->timestamps();
+            });
+        } elseif (!Schema::hasColumn('panel_orders', 'ends_at')) {
+            Schema::table('panel_orders', function (Blueprint $table) {
+                $table->timestamp('ends_at')->nullable();
+            });
+        }
+
+        config(['sazeh.billing.enabled' => true]);
+        config(['sazeh.subscriptions.grace_days' => 3]);
+        config(['sazeh.subscriptions.read_only_days' => 7]);
+
+        /** @var \Sazeh\Core\Billing\EntitlementService $entitlements */
+        $entitlements = app(\Sazeh\Core\Billing\EntitlementService::class);
+        $entitlements->flushCache();
+
+        $planId = DB::table('core_plans')->insertGetId([
+            'code' => 'quota-plan-' . Str::lower(Str::random(4)),
+            'title' => 'پلن تست سهمیه عددی',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        DB::table('core_plan_features')->insert([
+            'plan_id' => $planId,
+            'feature' => 'max_listings',
+            'enabled' => 1,
+            'limit_value' => 10,
+            'is_unlimited' => 0,
+        ]);
+
+        $wsId = DB::table('core_workspaces')->insertGetId([
+            'name' => 'فضای تست سهمیه ' . Str::random(4),
+            'slug' => 'quota-ws-' . Str::lower(Str::random(6)),
+            'status' => 'active',
+            'plan_id' => $planId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $ordId = null;
+        try {
+            $ws = \Sazeh\Core\Models\Workspace::findOrFail($wsId);
+            $this->assertTrue($entitlements->withinQuota($ws, 'max_listings', 9, 1));
+            $this->assertFalse($entitlements->withinQuota($ws, 'max_listings', 10, 1));
+
+            // افزایش اختصاصی سهمیه در فضای کاری (اولویت بالاتر از پلن)
+            DB::table('core_workspace_features')->insert([
+                'workspace_id' => $wsId,
+                'feature' => 'max_listings',
+                'enabled' => 1,
+                'limit_value' => 25,
+                'is_unlimited' => 0,
+            ]);
+            $entitlements->flushCache($wsId);
+            $this->assertTrue($entitlements->withinQuota($ws, 'max_listings', 20, 5));
+
+            // چرخه اشتراک: active -> grace -> read_only -> expired
+            $ordId = DB::table('panel_orders')->insertGetId([
+                'workspace_id' => $wsId,
+                'status' => 'paid',
+                'ends_at' => now()->addDays(5),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $this->assertSame('active', $entitlements->subscriptionStatus($ws)['status']);
+
+            DB::table('panel_orders')->where('id', $ordId)->update(['ends_at' => now()->subDay()]);
+            $this->assertSame('grace', $entitlements->subscriptionStatus($ws)['status']);
+
+            DB::table('panel_orders')->where('id', $ordId)->update(['ends_at' => now()->subDays(5)]);
+            $this->assertSame('read_only', $entitlements->subscriptionStatus($ws)['status']);
+
+            DB::table('panel_orders')->where('id', $ordId)->update(['ends_at' => now()->subDays(15)]);
+            $this->assertSame('expired', $entitlements->subscriptionStatus($ws)['status']);
+        } finally {
+            if ($ordId) {
+                DB::table('panel_orders')->where('id', $ordId)->delete();
+            }
+            DB::table('core_workspace_features')->where('workspace_id', $wsId)->delete();
+            DB::table('core_workspaces')->where('id', $wsId)->delete();
+            DB::table('core_plan_features')->where('plan_id', $planId)->delete();
+            DB::table('core_plans')->where('id', $planId)->delete();
         }
     }
 }

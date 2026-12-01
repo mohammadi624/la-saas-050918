@@ -61,8 +61,23 @@ class WorkspacePlanController extends Controller
                 ->get()
             : collect();
 
+        $walletBalance = 0;
+        $uid = (int) ($request->user()?->getKey() ?? 0);
+        if ($uid > 0 && class_exists(\Sazeh\Core\Services\WalletReferralService::class)) {
+            try {
+                $wSvc = app()->bound(\Sazeh\Core\Contracts\WalletReferralContract::class)
+                    ? app(\Sazeh\Core\Contracts\WalletReferralContract::class)
+                    : app(\Sazeh\Core\Services\WalletReferralService::class);
+                if (method_exists($wSvc, 'getAvailableBalanceForUser')) {
+                    $walletBalance = $wSvc->getAvailableBalanceForUser($uid);
+                }
+            } catch (\Throwable) {
+            }
+        }
+
         return view('panels::workspace.subscribe', [
             'workspace' => $workspace,
+            'walletBalance' => $walletBalance,
             'panels' => $panels,
             'currentPlanId' => $currentPlanId,
             'activeOrder' => $activeOrder,
@@ -192,6 +207,7 @@ class WorkspacePlanController extends Controller
             'addons.*' => ['nullable', 'integer', 'min:0', 'max:10000'],
             'accepted_terms' => ['nullable'],
             'purchase_otp_token' => ['nullable', 'string', 'max:100'],
+            'use_wallet' => ['nullable', 'boolean'],
         ]);
 
         $workspace = $this->ctx->workspace();
@@ -240,7 +256,8 @@ class WorkspacePlanController extends Controller
                 'mobile' => $user->mobile ?? null,
             ],
             selectedAddonsInput: $data['addons'] ?? [],
-            monthsCount: $monthsCount
+            monthsCount: $monthsCount,
+            useWallet: $request->boolean('use_wallet')
         );
 
         if (! $res['ok'] || empty($res['redirect_url'])) {

@@ -425,13 +425,16 @@ final class WalletReferralService implements WalletReferralContract
 
             $total = 0;
             foreach ($txs as $tx) {
-                DB::table('core_wallets')
-                    ->where('id', $tx->wallet_id)
-                    ->update([
-                        'available_minor' => DB::raw('available_minor + ' . (int) $tx->amount_minor),
-                        'pending_minor' => DB::raw('GREATEST(0, pending_minor - ' . (int) $tx->amount_minor . ')'),
-                        'updated_at' => now(),
-                    ]);
+                $walletRow = DB::table('core_wallets')->where('id', $tx->wallet_id)->lockForUpdate()->first();
+                if ($walletRow) {
+                    DB::table('core_wallets')
+                        ->where('id', $tx->wallet_id)
+                        ->update([
+                            'available_minor' => (int) $walletRow->available_minor + (int) $tx->amount_minor,
+                            'pending_minor' => max(0, (int) $walletRow->pending_minor - (int) $tx->amount_minor),
+                            'updated_at' => now(),
+                        ]);
+                }
 
                 DB::table('core_wallet_transactions')
                     ->where('id', $tx->id)
@@ -495,13 +498,16 @@ final class WalletReferralService implements WalletReferralContract
                 return 0;
             }
 
-            DB::table('core_wallets')
-                ->where('id', $tx->wallet_id)
-                ->update([
-                    'available_minor' => DB::raw('available_minor + ' . (int) $tx->amount_minor),
-                    'pending_minor' => DB::raw('GREATEST(0, pending_minor - ' . (int) $tx->amount_minor . ')'),
-                    'updated_at' => now(),
-                ]);
+            $walletRow = DB::table('core_wallets')->where('id', $tx->wallet_id)->lockForUpdate()->first();
+            if ($walletRow) {
+                DB::table('core_wallets')
+                    ->where('id', $tx->wallet_id)
+                    ->update([
+                        'available_minor' => (int) $walletRow->available_minor + (int) $tx->amount_minor,
+                        'pending_minor' => max(0, (int) $walletRow->pending_minor - (int) $tx->amount_minor),
+                        'updated_at' => now(),
+                    ]);
+            }
 
             DB::table('core_wallet_transactions')
                 ->where('id', $tx->id)
@@ -666,5 +672,157 @@ final class WalletReferralService implements WalletReferralContract
         }
 
         return $ok;
+    }
+
+    public function getAvailableBalanceForUser(int $userId): int
+    {
+        if ($userId <= 0 || ! Schema::hasTable('core_public_accounts') || ! Schema::hasTable('core_wallets')) {
+            return 0;
+        }
+
+        $acc = DB::table('core_public_accounts')->where('user_id', $userId)->first(['id']);
+        if (! $acc) {
+            return 0;
+        }
+
+        return max(0, (int) DB::table('core_wallets')->where('public_account_id', (int) $acc->id)->value('available_minor'));
+    }
+
+    public function getPendingBalanceForUser(int $userId): int
+    {
+        if ($userId <= 0 || ! Schema::hasTable('core_public_accounts') || ! Schema::hasTable('core_wallets')) {
+            return 0;
+        }
+
+        $acc = DB::table('core_public_accounts')->where('user_id', $userId)->first(['id']);
+        if (! $acc) {
+            return 0;
+        }
+
+        return max(0, (int) DB::table('core_wallets')->where('public_account_id', (int) $acc->id)->value('pending_minor'));
+    }
+
+    public function creditForUser(
+        int $userId,
+        int $amountMinor,
+        string $kind,
+        string $referenceCode,
+        string $description = '',
+        bool $pending = false
+    ): bool {
+        if ($userId <= 0 || $amountMinor <= 0) {
+            return false;
+        }
+
+        $account = $this->ensureAccountForUser($userId);
+        if (! $account) {
+            return false;
+        }
+
+        $this->credit((int) $account->id, $amountMinor, $kind, $referenceCode, $description, $pending);
+
+        return true;
+    }
+
+    public function debitForUser(
+        int $userId,
+        int $amountMinor,
+        string $kind,
+        string $referenceCode,
+        string $description = ''
+    ): bool {
+        if ($amountMinor <= 0) {
+            return true;
+        }
+        if ($userId <= 0 || ! Schema::hasTable('core_wallets')) {
+            return false;
+        }
+
+        $account = $this->ensureAccountForUser($userId);
+        if (! $account) {
+            throw new \RuntimeException('حساب کیف پول کاربر یافت نشد.');
+        }
+
+        $accountId = (int) $account->id;
+
+        DB::transaction(function () use ($accountId, $amountMinor, $kind, $referenceCode, $description): void {
+            if ($referenceCode !== '' && Schema::hasTable('core_wallet_transactions')) {
+                $already = DB::table('core_wallet_transactions')
+                    ->where('public_account_id', $accountId)
+                    ->where('kind', $kind)
+                    ->where('direction', 'debit')
+                    ->where('reference_code', $referenceCode)
+                    ->exists();
+                if ($already) {
+                    return;
+                }
+            }
+
+            $wallet = DB::table('core_wallets')->where('public_account_id', $accountId)->lockForUpdate()->first();
+            if (! $wallet || (int) $wallet->available_minor < $amountMinor) {
+                throw new \RuntimeException('موجودی قابل برداشت کیف پول کافی نیست.');
+            }
+
+            $now = now();
+            DB::table('core_wallets')->where('id', $wallet->id)->update([
+                'available_minor' => (int) $wallet->available_minor - $amountMinor,
+                'updated_at' => $now,
+            ]);
+
+            if (Schema::hasTable('core_wallet_transactions')) {
+                DB::table('core_wallet_transactions')->insert([
+                    'wallet_id' => $wallet->id,
+                    'public_account_id' => $accountId,
+                    'kind' => $kind,
+                    'direction' => 'debit',
+                    'amount_minor' => $amountMinor,
+                    'status' => 'released',
+                    'reference_code' => $referenceCode,
+                    'description' => mb_substr($description, 0, 250),
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+        });
+
+        $this->syncUserBalanceMirror($accountId);
+
+        return true;
+    }
+
+    public function refundToUserWallet(
+        int $userId,
+        int $amountMinor,
+        string $referenceCode,
+        string $description = ''
+    ): bool {
+        if ($userId <= 0 || $amountMinor <= 0) {
+            return false;
+        }
+
+        $account = $this->ensureAccountForUser($userId);
+        if (! $account) {
+            return false;
+        }
+
+        $refundRef = str_starts_with($referenceCode, 'REFUND-')
+            ? $referenceCode
+            : ('REFUND-' . $referenceCode);
+
+        if (Schema::hasTable('core_wallet_transactions')) {
+            $already = DB::table('core_wallet_transactions')
+                ->where('public_account_id', (int) $account->id)
+                ->where('kind', 'order_refund')
+                ->where('reference_code', $refundRef)
+                ->exists();
+            if ($already) {
+                return false;
+            }
+        }
+
+        $desc = trim($description) !== '' ? $description : ('بازگشت وجه سفارش ' . $referenceCode);
+        $this->credit((int) $account->id, $amountMinor, 'order_refund', $refundRef, $desc, false);
+
+        return true;
     }
 }

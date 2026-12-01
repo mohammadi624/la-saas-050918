@@ -85,3 +85,28 @@
    - ایمن‌سازی استخراج فایل ZIP در BackupService.php در برابر حملات Zip Slip (مسیرهای ../) و اصلاح نرمال‌سازی مسیرهای ویندوز.
    - ثبت هشدارهای خطا در Log به‌جای نادیده‌گرفتن بی‌صدا در MediaService.php و SubscriptionCheckoutService.php.
    - تکمیل فایل .gitignore برای جلوگیری از ورود بکاپ‌ها، فایل‌های SQL، آرشیوها و فایل‌های موقت به مخزن Git.
+
+
+===============================================================================
+بخش ۱۰ (ارتقای زیرساخت هسته پیش از ساخت افزونه‌های املاک و فروشگاه):
+===============================================================================
+۱. رجیستری افزونه‌های دامنه و پرداخت یکپارچه (PayableContract):
+   - packages/sazeh-core/src/Plugins/DomainPluginRegistry.php: ثبت مرکزی افزونه‌های پیاده‌ساز DomainPluginContract، فیلتر حالت بهره‌برداری، تجمیع قابلیت‌های قابل فروش (billableFeatures)، اسکیمای تنظیمات، رویدادها و انتخاب Home Provider.
+   - app/Modules/Panels/Services/UnifiedCheckoutService.php + UnifiedCheckoutController.php: پرداخت یکپارچه هر موجودیت PayableContract از طریق درگاه بانکی، کیف پول و کد تخفیف + جدول خودکار core_payable_transactions + ثبت پورسانت معرف و استرداد خودکار به کیف پول.
+
+۲. موتور کامل کد تخفیف، پرداخت ترکیبی با کیف پول و آزادسازی ساعتی پورسانت:
+   - app/Modules/Panels/Services/CouponService.php + پنل مدیریت /admin/coupons (CouponController): تعریف کوپن‌های درصدی/ثابت با تاریخ شروع و انقضا، حداقل خرید، سقف مبلغ تخفیف، سقف کل، سقف هر کاربر و محدوده کاربرد (همه / پنل‌ها / افزونه‌ها) + ثبت و ابطال مصرف در استرداد.
+   - packages/sazeh-core/src/Services/WalletReferralService.php: افزودن getAvailableBalanceForUser، creditForUser، debitForUser و refundToUserWallet (و رفع ناسازگاری GREATEST برای تست SQLite).
+   - SubscriptionCheckoutService & WorkspacePlanController & subscribe.blade.php: امکان انتخاب «استفاده از موجودی کیف پول» هنگام خرید یا تمدید پنل و بازگشت خودکار مبلغ در صورت خطای درگاه.
+   - app/Modules/Wallet/Console/ReleaseMaturedCommissionsCommand.php: دستور php artisan sazeh:commissions:release با زمان‌بندی خودکار ساعتی در Schedule.
+
+۳. کنترل واقعی سهمیه‌های عددی و وضعیت چرخه اشتراک فضا:
+   - packages/sazeh-core/src/Billing/EntitlementService.php: ادغام خودکار core_workspace_features روی core_plan_features (از جمله max_users / members و storage_mb)، متدهای quota()، withinQuota() و subscriptionStatus() (active -> grace -> read_only -> expired).
+   - packages/sazeh-core/src/Http/Middleware/EnsureActiveSubscription.php (Alias: sazeh.subscribed): اعمال خودکار محدودیت read_only روی متدهای نوشتنی و هدایت اشتراک منقضی به صفحه خرید/تمدید.
+
+دستورات تایید در ریشه پروژه (D:\lara\la-saas):
+   php artisan view:clear
+   php artisan optimize:clear
+   php artisan sazeh:verify
+   php artisan sazeh:commissions:release
+   php artisan test --filter=SazehPilotCoreTest

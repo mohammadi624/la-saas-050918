@@ -29,6 +29,12 @@ class SazehVerifyCommand extends Command
             ['جدول خطاهای صف failed_jobs', Schema::hasTable('failed_jobs')],
             ['قابل نوشتن بودن دیسک public', $this->isPublicDiskWritable()],
             ['نبود آیتم منسوخ site-settings.index در منوهای فعال', $this->hasNoOrphanedSiteSettings()],
+            ['رجیستری افزونه‌های دامنه (DomainPluginRegistry)', app()->bound(\Sazeh\Core\Plugins\DomainPluginRegistry::class)],
+            ['سرویس کدهای تخفیف (CouponService)', app()->bound(\App\Modules\Panels\Services\CouponService::class)],
+            ['سرویس پرداخت یکپارچه (UnifiedCheckoutService)', app()->bound(\App\Modules\Panels\Services\UnifiedCheckoutService::class)],
+            ['روتر مدیریت کدهای تخفیف (/admin/coupons)', Route::has('admin.coupons.index')],
+            ['روتر بازگشت پرداخت یکپارچه (/panels/unified/callback)', Route::has('panels.unified.callback')],
+            ['میان‌افزار وضعیت اشتراک (sazeh.subscribed)', $this->hasSubscribedMiddleware()],
         ];
 
         $hasError = false;
@@ -74,5 +80,18 @@ class SazehVerifyCommand extends Command
         } catch (\Throwable) {
             return true;
         }
+    }
+
+    private function hasSubscribedMiddleware(): bool
+    {
+        try {
+            $router = app('router');
+            if (method_exists($router, 'getMiddleware')) {
+                $aliases = $router->getMiddleware();
+                return isset($aliases['sazeh.subscribed']);
+            }
+        } catch (\Throwable) {
+        }
+        return false;
     }
 }

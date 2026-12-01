@@ -22,7 +22,44 @@ final class SubscriptionCheckoutService
         private readonly GatewayManager $gateways,
         private readonly PlanSynchronizer $synchronizer,
         private readonly AuditLogger $audit,
+        private readonly ?CouponService $coupons = null,
     ) {
+    }
+
+    private function couponService(): ?CouponService
+    {
+        if ($this->coupons !== null) {
+            return $this->coupons;
+        }
+        try {
+            if (app()->bound(CouponService::class)) {
+                return app(CouponService::class);
+            }
+            if (class_exists(CouponService::class)) {
+                return app(CouponService::class);
+            }
+        } catch (\Throwable) {
+        }
+
+        return null;
+    }
+
+    private function walletService(): ?\Sazeh\Core\Services\WalletReferralService
+    {
+        try {
+            if (app()->bound(\Sazeh\Core\Contracts\WalletReferralContract::class)) {
+                $svc = app(\Sazeh\Core\Contracts\WalletReferralContract::class);
+                if ($svc instanceof \Sazeh\Core\Services\WalletReferralService) {
+                    return $svc;
+                }
+            }
+            if (class_exists(\Sazeh\Core\Services\WalletReferralService::class)) {
+                return app(\Sazeh\Core\Services\WalletReferralService::class);
+            }
+        } catch (\Throwable) {
+        }
+
+        return null;
     }
 
     /**
@@ -37,7 +74,8 @@ final class SubscriptionCheckoutService
         ?string $gatewayDriver = null,
         array $customerMeta = [],
         array $selectedAddonsInput = [],
-        ?int $monthsCount = null
+        ?int $monthsCount = null,
+        bool $useWallet = false
     ): array {
         $corePlanId = $this->synchronizer->syncPanel($panel);
         $maxMonths = $panel->maxSelectableMonths();
@@ -67,7 +105,9 @@ final class SubscriptionCheckoutService
             ? (int) round(($baseAmount * $monthDiscountPct) / 100)
             : 0;
         $afterMonthDiscount = max(0, $baseAmount - $monthDiscountAmount);
-        $promoDiscountAmount = $this->resolveDiscountAmount($afterMonthDiscount, $promoCode);
+        $promoMeta = $this->resolveDiscountDetails($afterMonthDiscount, $promoCode, $userId, $workspaceId);
+        $promoDiscountAmount = (int) $promoMeta['discount_minor'];
+        $promoCouponSource = $promoMeta['source'];
         $discountAmount = min($baseAmount, $monthDiscountAmount + $promoDiscountAmount);
 
         $vatRate = (float) ($this->gateways->setting('vat_rate', 10));
@@ -77,6 +117,10 @@ final class SubscriptionCheckoutService
         $invoicePrefix = (string) ($this->gateways->setting('invoice_prefix', 'INV-2026-'));
 
         $totals = PanelRules::calculateTotals($baseAmount, $discountAmount, $vatRate, $taxMode, $taxBasis);
+        $walletSvc = $useWallet ? $this->walletService() : null;
+        $walletAvailable = ($useWallet && $userId > 0 && $walletSvc) ? $walletSvc->getAvailableBalanceForUser($userId) : 0;
+        $walletUsedMinor = ($useWallet && $totals['total'] > 0) ? min($totals['total'], $walletAvailable) : 0;
+        $gatewayPayable = max(0, $totals['total'] - $walletUsedMinor);
 
         $currentWorkspacePlanId = Schema::hasTable('core_workspaces')
             ? (int) DB::table('core_workspaces')->where('id', $workspaceId)->value('plan_id')
@@ -106,8 +150,9 @@ final class SubscriptionCheckoutService
 
         [$order, $transaction] = DB::transaction(function () use (
             $workspaceId, $userId, $panel, $corePlanId, $cycle, $months,
-            $monthDiscountPct, $monthDiscountAmount, $promoDiscountAmount, $orderType,
-            $totals, $planBaseAmount, $addonsAmount, $scaledAddonItems, $capacity,
+            $monthDiscountPct, $monthDiscountAmount, $promoDiscountAmount, $promoCouponSource, $orderType,
+            $totals, $walletUsedMinor, $gatewayPayable, $walletSvc,
+            $planBaseAmount, $addonsAmount, $scaledAddonItems, $capacity,
             $currency, $invoicePrefix, $gateway, $startsAt, $endsAt, $promoCode
         ): array {
             $hasAddonCols = Schema::hasColumn('panel_orders', 'addons_amount')
@@ -130,9 +175,9 @@ final class SubscriptionCheckoutService
                 'vat_amount' => $totals['vat'],
                 'total_amount' => $totals['total'],
                 'currency' => $currency,
-                'status' => $totals['total'] === 0 ? 'paid' : 'pending',
+                'status' => $gatewayPayable === 0 ? 'paid' : 'pending',
                 'invoice_number' => $invoicePrefix . strtoupper(dechex(time())) . '-' . random_int(100, 999),
-                'gateway' => $gateway->driver(),
+                'gateway' => $gatewayPayable === 0 ? ($walletUsedMinor > 0 ? 'wallet' : 'free') : $gateway->driver(),
                 'starts_at' => $startsAt,
                 'ends_at' => $endsAt,
                 'meta' => array_filter([
@@ -140,7 +185,10 @@ final class SubscriptionCheckoutService
                     'month_discount_pct' => $monthDiscountPct,
                     'month_discount_amount' => $monthDiscountAmount,
                     'promo_discount_amount' => $promoDiscountAmount,
-                    'promo_code' => $promoCode,
+                    'promo_code' => $promoCode ? strtoupper(trim((string) $promoCode)) : null,
+                    'promo_source' => $promoCouponSource,
+                    'wallet_used_minor' => $walletUsedMinor > 0 ? $walletUsedMinor : null,
+                    'gateway_payable_minor' => $gatewayPayable,
                     'plan_base_amount' => $planBaseAmount,
                     'addons_amount' => $addonsAmount,
                     'selected_addons' => $scaledAddonItems,
@@ -167,35 +215,48 @@ final class SubscriptionCheckoutService
 
             $order = PanelOrder::create($orderPayload);
 
+            if ($walletUsedMinor > 0 && $userId > 0 && $walletSvc) {
+                $walletSvc->debitForUser(
+                    $userId,
+                    $walletUsedMinor,
+                    'panel_purchase',
+                    (string) $order->invoice_number,
+                    "پرداخت اشتراک پنل {$panel->title} از کیف پول"
+                );
+            }
+
             $transaction = PanelTransaction::create([
                 'order_id' => $order->getKey(),
                 'workspace_id' => $workspaceId,
                 'user_id' => $userId,
-                'gateway' => $gateway->driver(),
-                'amount' => $totals['total'],
-                'status' => $totals['total'] === 0 ? 'verified' : 'pending',
-                'paid_at' => $totals['total'] === 0 ? now() : null,
+                'gateway' => $gatewayPayable === 0 ? ($walletUsedMinor > 0 ? 'wallet' : 'free') : $gateway->driver(),
+                'amount' => $gatewayPayable,
+                'status' => $gatewayPayable === 0 ? 'verified' : 'pending',
+                'paid_at' => $gatewayPayable === 0 ? now() : null,
             ]);
 
             return [$order, $transaction];
         });
 
-        if ($totals['total'] === 0) {
-            $this->activateWorkspacePlan($order, $transaction, 'FREE-' . $order->getKey());
+        if ($gatewayPayable === 0) {
+            $zeroRef = ($walletUsedMinor > 0 ? 'WALLET-' : 'FREE-') . $order->getKey();
+            $this->activateWorkspacePlan($order, $transaction, $zeroRef);
 
             return [
                 'ok' => true,
                 'order' => $order,
                 'transaction' => $transaction,
                 'redirect_url' => route('panels.subscribe.index'),
-                'message' => "پنل «{$panel->title}» به‌صورت رایگان برای فضای کاری شما فعال شد.",
+                'message' => $walletUsedMinor > 0
+                    ? "پنل «{$panel->title}» با کسر از موجودی کیف پول با موفقیت فعال شد."
+                    : "پنل «{$panel->title}» به‌صورت رایگان برای فضای کاری شما فعال شد.",
             ];
         }
 
         $callback = $this->buildSignedCallbackUrl($transaction);
 
         $init = $gateway->initiate(
-            $totals['total'],
+            $gatewayPayable,
             $callback,
             "خرید/تمدید پنل {$panel->title} ({$order->invoice_number})",
             array_merge($customerMeta, [
@@ -205,6 +266,14 @@ final class SubscriptionCheckoutService
         );
 
         if (! ($init['ok'] ?? false) || empty($init['redirect_url'])) {
+            if ($walletUsedMinor > 0 && $userId > 0 && $walletSvc) {
+                $walletSvc->refundToUserWallet(
+                    $userId,
+                    $walletUsedMinor,
+                    (string) $order->invoice_number,
+                    "بازگشت وجه کیف پول پس از خطای درگاه برای سفارش {$order->invoice_number}"
+                );
+            }
             $order->update(['status' => 'failed']);
             $transaction->update(['status' => 'failed', 'raw_response' => $init]);
 
@@ -250,6 +319,16 @@ final class SubscriptionCheckoutService
         $verify = $gateway->verify((string) $transaction->authority, (int) $transaction->amount, $payload);
 
         if (! ($verify['ok'] ?? false)) {
+            $metaArr = is_array($order->meta) ? $order->meta : [];
+            $walletUsed = (int) ($metaArr['wallet_used_minor'] ?? 0);
+            if ($walletUsed > 0 && (int) $order->user_id > 0) {
+                $this->walletService()?->refundToUserWallet(
+                    (int) $order->user_id,
+                    $walletUsed,
+                    (string) ($order->invoice_number ?: ('ORD-' . $order->getKey())),
+                    "بازگشت وجه کیف پول به علت عدم تایید تراکنش بانکی {$order->invoice_number}"
+                );
+            }
             $transaction->update([
                 'status' => 'failed',
                 'raw_response' => $verify['raw'] ?? $payload,
@@ -420,6 +499,27 @@ final class SubscriptionCheckoutService
             'users_unlimited' => $isUnlimited,
         ]);
 
+        // پاکسازی کش سهمیه‌ها و ثبت مصرف کد تخفیف
+        try {
+            if (class_exists(\Sazeh\Core\Billing\EntitlementService::class) && app()->bound(\Sazeh\Core\Billing\EntitlementService::class)) {
+                app(\Sazeh\Core\Billing\EntitlementService::class)->flushCache((int) $order->workspace_id);
+            }
+            $metaOrd = is_array($order->meta) ? $order->meta : [];
+            $usedCode = trim((string) ($metaOrd['promo_code'] ?? ''));
+            $usedDiscount = (int) ($metaOrd['promo_discount_amount'] ?? 0);
+            if ($usedCode !== '' && $usedDiscount > 0) {
+                $this->couponService()?->redeem(
+                    $usedCode,
+                    $usedDiscount,
+                    (string) ($order->invoice_number ?: ('ORD-' . $order->getKey())),
+                    $order->user_id ? (int) $order->user_id : null,
+                    $order->workspace_id ? (int) $order->workspace_id : null,
+                    isset($metaOrd['promo_source']) ? (string) $metaOrd['promo_source'] : null
+                );
+            }
+        } catch (\Throwable) {
+        }
+
         // محاسبه و ثبت خودکار پورسانت معرف پس از پرداخت موفق سفارش پنل
         if ((int) $order->total_amount > 0 && (int) $order->user_id > 0) {
             try {
@@ -512,11 +612,44 @@ final class SubscriptionCheckoutService
         ];
     }
 
+    /**
+     * @return array{discount_minor:int, source:?string, message:?string}
+     */
+    private function resolveDiscountDetails(int $baseAmount, ?string $promoCode, ?int $userId = null, ?int $workspaceId = null): array
+    {
+        $code = trim((string) $promoCode);
+        if ($code === '' || $baseAmount <= 0) {
+            return ['discount_minor' => 0, 'source' => null, 'message' => null];
+        }
+
+        $couponSvc = $this->couponService();
+        if ($couponSvc) {
+            $res = $couponSvc->validateAndCalculate($code, $baseAmount, $userId, 'panels', $workspaceId);
+            return [
+                'discount_minor' => (int) ($res['discount_minor'] ?? 0),
+                'source' => $res['source'] ?? null,
+                'message' => $res['message'] ?? null,
+            ];
+        }
+
+        return [
+            'discount_minor' => $this->resolveDiscountAmount($baseAmount, $code),
+            'source' => null,
+            'message' => null,
+        ];
+    }
+
     private function resolveDiscountAmount(int $baseAmount, ?string $promoCode): int
     {
         $code = trim((string) $promoCode);
         if ($code === '' || $baseAmount <= 0) {
             return 0;
+        }
+
+        $couponSvc = $this->couponService();
+        if ($couponSvc) {
+            $res = $couponSvc->validateAndCalculate($code, $baseAmount, auth()->id(), 'panels', null);
+            return (int) ($res['discount_minor'] ?? 0);
         }
 
         if (Schema::hasTable('ps_discount_campaigns')) {
