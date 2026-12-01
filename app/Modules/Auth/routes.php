@@ -1,0 +1,21 @@
+<?php
+
+use App\Modules\Auth\Http\Controllers\CaptchaController;
+use App\Modules\Auth\Http\Controllers\PasswordRecoveryController;
+use App\Modules\Auth\Http\Controllers\RegistrationVerificationController;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware('web')->group(function () {
+    Route::get('/auth/captcha', [CaptchaController::class, 'refresh'])->name('auth.captcha.refresh');
+    Route::get('/auth/csrf-token', [CaptchaController::class, 'csrfToken'])->name('auth.csrf.token');
+    Route::post('/register/verification/send', [RegistrationVerificationController::class, 'sendCode'])->name('auth.register.code.send');
+    Route::get('/terms', [PasswordRecoveryController::class, 'showTerms'])->name('auth.terms');
+    Route::get('/login/terms', [PasswordRecoveryController::class, 'showTerms'])->name('auth.login.terms');
+    Route::get('/forgot-password', [PasswordRecoveryController::class, 'showForgotForm'])->name('auth.password.request');
+    Route::post('/forgot-password/mobile/send', [PasswordRecoveryController::class, 'sendMobileCode'])->name('auth.password.mobile.send');
+    Route::post('/forgot-password/mobile/verify', [PasswordRecoveryController::class, 'resetByMobile'])->name('auth.password.mobile.verify');
+    Route::post('/forgot-password/email/send', [PasswordRecoveryController::class, 'sendEmailLink'])->name('auth.password.email.send');
+    Route::post('/forgot-password/email/verify', [PasswordRecoveryController::class, 'resetByEmailCode'])->name('auth.password.email.verify');
+    Route::get('/reset-password/{token}', [PasswordRecoveryController::class, 'showResetForm'])->name('auth.password.reset');
+    Route::post('/reset-password', [PasswordRecoveryController::class, 'submitResetForm'])->name('auth.password.update');
+});

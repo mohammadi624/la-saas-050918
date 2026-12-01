@@ -1,0 +1,60 @@
+{
+    "name": "sazeh/core",
+    "description": "هستهٔ قابل استفادهٔ مجدد Laravel: هویت و ورود، فضای کاری، نقش و مجوز، منوی پویا، داشبورد واحد، اشتراک اختیاری",
+    "type": "library",
+    "license": "proprietary",
+    "version": "1.0.0-dev",
+    "keywords": [
+        "laravel",
+        "saas",
+        "multi-tenant",
+        "rbac",
+        "dynamic-menu",
+        "sazeh"
+    ],
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../app/Modules/platform-settings",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "require": {
+        "php": "^8.2",
+        "laravel/framework": "^12.0",
+        "sazeh/platform-settings": "@dev"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^10.0",
+        "phpunit/phpunit": "^11.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Sazeh\\Core\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Sazeh\\Core\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Sazeh\\Core\\SazehServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "preferred-install": "dist",
+        "sort-packages": true,
+        "allow-plugins": {
+            "*": true
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}

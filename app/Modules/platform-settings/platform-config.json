@@ -1,0 +1,135 @@
+{
+  "exported_at": "2026-11-24T15:55:07.115Z",
+  "settings": {
+    "general": {
+      "site_name": "پلتفرم جامع سازه",
+      "site_tagline": "زیرساخت یکپارچه مدیریت سرویس‌ها و کاربران",
+      "default_locale": "fa",
+      "timezone": "Asia/Tehran",
+      "items_per_page": 25,
+      "maintenance_mode": false,
+      "footer_notice": "تمامی حقوق مادی و معنوی این سامانه محفوظ است."
+    },
+    "auth": {
+      "require_2fa": true,
+      "session_lifetime_minutes": 120,
+      "max_login_attempts": 5,
+      "password_min_length": 10,
+      "oauth_provider": "oidc",
+      "jwt_signing_secret": ""
+    },
+    "notifications": {
+      "mail_driver": "smtp",
+      "smtp_host": "mail.sazeh-platform.ir",
+      "smtp_port": 587,
+      "from_address": "noreply@sazeh-platform.ir",
+      "send_welcome_email": true,
+      "webhook_endpoints": "[\n  \"https://hooks.internal.ir/platform-events\"\n]"
+    },
+    "storage": {
+      "storage_disk": "s3",
+      "max_upload_mb": 20,
+      "allowed_extensions": "jpg, png, webp, pdf, xlsx, json",
+      "api_rate_limit": 120,
+      "enable_public_docs": false
+    }
+  },
+  "registration_fields": [
+    {
+      "id": "reg-1",
+      "field_key": "full_name",
+      "label": "نام و نام خانوادگی",
+      "state": "required",
+      "sort_order": 1,
+      "validation_hint": "حداقل ۳ کاراکتر فارسی یا لاتین",
+      "is_system": true
+    },
+    {
+      "id": "reg-2",
+      "field_key": "email",
+      "label": "نشانی ایمیل",
+      "state": "required",
+      "sort_order": 2,
+      "validation_hint": "فرمت معتبر ایمیل و یکتا در سیستم",
+      "is_system": true
+    },
+    {
+      "id": "reg-3",
+      "field_key": "mobile",
+      "label": "شماره موبایل",
+      "state": "required",
+      "sort_order": 3,
+      "validation_hint": "شروع با 09 و دقیقاً ۱۱ رقم",
+      "is_system": true
+    },
+    {
+      "id": "reg-4",
+      "field_key": "national_code",
+      "label": "کد ملی",
+      "state": "optional",
+      "sort_order": 4,
+      "validation_hint": "اعتبارسنجی ۱۰ رقمی کد ملی ایران",
+      "is_system": false
+    },
+    {
+      "id": "reg-5",
+      "field_key": "company_name",
+      "label": "نام سازمان / شرکت",
+      "state": "optional",
+      "sort_order": 5,
+      "validation_hint": "حداکثر ۱۲۰ کاراکتر",
+      "is_system": false
+    },
+    {
+      "id": "reg-6",
+      "field_key": "referral_code",
+      "label": "کد معرف",
+      "state": "hidden",
+      "sort_order": 6,
+      "validation_hint": "کد ۸ کاراکتری حروف و اعداد",
+      "is_system": false
+    }
+  ],
+  "audit_logs": [
+    {
+      "id": "log-104",
+      "created_at": "1405-09-02 14:22",
+      "user_id": "admin@sazeh.ir",
+      "group_name": "auth",
+      "setting_key": "require_2fa",
+      "old_value": "0",
+      "new_value": "1",
+      "reason": "الزام امنیتی جدید برای حساب‌های مدیریتی"
+    },
+    {
+      "id": "log-103",
+      "created_at": "1405-09-01 11:05",
+      "user_id": "sara.rahimi",
+      "group_name": "auth",
+      "setting_key": "session_lifetime_minutes",
+      "old_value": "60",
+      "new_value": "120",
+      "reason": "کاهش خروج‌های مکرر در ساعات کاری"
+    },
+    {
+      "id": "log-102",
+      "created_at": "1405-08-29 17:40",
+      "user_id": "admin@sazeh.ir",
+      "group_name": "registration",
+      "setting_key": "national_code.state",
+      "old_value": "required",
+      "new_value": "optional",
+      "reason": "تسهیل فرآیند ثبت‌نام سریع کاربران جدید"
+    },
+    {
+      "id": "log-101",
+      "created_at": "1405-08-27 09:15",
+      "user_id": "ali.karimi",
+      "group_name": "storage",
+      "setting_key": "max_upload_mb",
+      "old_value": "10",
+      "new_value": "20",
+      "reason": "پشتیبانی از بارگذاری فایل‌های مستندات PDF حجیم"
+    }
+  ]
+}

@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مستندات تعاملی نمای کلی، معماری سه‌لایه و استقرار دیتابیس — Sazeh Platform</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --light: #64748b;
+      --primary: #1d4ed8;
+      --primary-soft: #eff6ff;
+      --primary-border: #bfdbfe;
+      --emerald: #059669;
+      --emerald-soft: #ecfdf5;
+      --emerald-border: #a7f3d0;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+      --rose: #be123c;
+      --rose-soft: #fff1f2;
+      --rose-border: #fecdd3;
+      --dark: #0f172a;
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Vazirmatn", "IRANSans", "Segoe UI", Tahoma, Arial, sans-serif;
+      font-size: 14.5px;
+      line-height: 1.8;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 16px 64px;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 62%, #1d4ed8 100%);
+      color: #fff;
+      border-radius: 18px;
+      padding: 26px 26px 22px;
+      box-shadow: 0 14px 32px rgba(15, 23, 42, 0.16);
+      margin-bottom: 18px;
+    }
+
+    .hero-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+
+    .pill-badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      font-size: 12px;
+      color: #e2e8f0;
+      margin-bottom: 8px;
+    }
+
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      font-weight: 800;
+    }
+
+    .hero p {
+      margin: 0;
+      color: #cbd5e1;
+      font-size: 13.5px;
+      max-width: 780px;
+    }
+
+    .print-btn {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      padding: 8px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      transition: background 0.15s ease;
+    }
+    .print-btn:hover { background: rgba(255, 255, 255, 0.24); }
+
+    .url-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .url-chip {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      color: #93c5fd;
+      padding: 5px 11px;
+      border-radius: 9px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      direction: ltr;
+    }
+
+    /* Navigation Tabs */
+    .tabs-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 10px;
+      border-radius: var(--radius);
+      margin-bottom: 18px;
+      position: sticky;
+      top: 10px;
+      z-index: 20;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+    }
+
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--muted);
+      padding: 8px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover {
+      background: #e2e8f0;
+      color: var(--text);
+    }
+    .tab-btn.active {
+      background: var(--dark);
+      color: #fff;
+      border-color: var(--dark);
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; animation: fadeIn 0.18s ease; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      font-weight: 800;
+    }
+
+    .card h3 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    .muted { color: var(--muted); font-size: 13.5px; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 14px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
+      gap: 12px;
+    }
+
+    /* Interactive KPI cards */
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .kpi-card:hover, .kpi-card.selected {
+      border-color: var(--primary);
+      box-shadow: 0 6px 16px rgba(29, 78, 216, 0.09);
+    }
+    .kpi-label { font-size: 12px; color: var(--light); font-weight: 600; }
+    .kpi-val { font-size: 22px; font-weight: 800; margin: 4px 0; }
+    .kpi-sub { font-size: 12px; color: var(--emerald); font-weight: 700; }
+    .kpi-hint { font-size: 11.5px; color: var(--primary); margin-top: 8px; font-weight: 600; }
+
+    /* Interactive Layer Selector */
+    .layer-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-right: 4px solid var(--primary);
+      border-radius: var(--radius);
+      padding: 16px;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.15s ease;
+    }
+    .layer-box.saas { border-right-color: var(--emerald); }
+    .layer-box.plugins { border-right-color: #d97706; }
+    .layer-box:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(15, 23, 42, 0.06); }
+    .layer-box.selected {
+      background: var(--primary-soft);
+      border-color: var(--primary);
+    }
+    .layer-box.saas.selected {
+      background: var(--emerald-soft);
+      border-color: var(--emerald);
+    }
+    .layer-box.plugins.selected {
+      background: var(--amber-soft);
+      border-color: #d97706;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .badge-ok { background: var(--emerald-soft); color: var(--emerald); border: 1px solid var(--emerald-border); }
+    .badge-warn { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber-border); }
+    .badge-err { background: var(--rose-soft); color: var(--rose); border: 1px solid var(--rose-border); }
+    .badge-info { background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-border); }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: var(--surface-alt);
+      color: var(--text);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 12px;
+      direction: ltr;
+      display: inline-block;
+    }
+
+    .code-wrap {
+      position: relative;
+      margin-top: 10px;
+    }
+
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 12px;
+      overflow-x: auto;
+      direction: ltr;
+      text-align: left;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.2px;
+      line-height: 1.65;
+      margin: 0;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 7px;
+      padding: 4px 10px;
+      font-family: inherit;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.24); }
+
+    .callout {
+      border-radius: 12px;
+      padding: 13px 16px;
+      margin-top: 12px;
+      font-size: 13.5px;
+    }
+    .callout-info { background: var(--primary-soft); border: 1px solid var(--primary-border); color: #1e3a8a; }
+    .callout-warn { background: var(--amber-soft); border: 1px solid var(--amber-border); color: #78350f; }
+    .callout-ok { background: var(--emerald-soft); border: 1px solid var(--emerald-border); color: #065f46; }
+    .callout-err { background: var(--rose-soft); border: 1px solid var(--rose-border); color: #881337; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: right;
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-alt);
+      font-weight: 700;
+      font-size: 12px;
+      color: var(--text);
+    }
+    tr:last-child td { border-bottom: none; }
+
+    /* Registration Simulator */
+    .sim-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .sim-toggle {
+      padding: 8px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .sim-toggle.active-public {
+      background: var(--emerald);
+      color: #fff;
+      border-color: var(--emerald);
+    }
+    .sim-toggle.active-closed {
+      background: var(--rose);
+      color: #fff;
+      border-color: var(--rose);
+    }
+
+    /* Checklist */
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 8px;
+      background: var(--surface);
+      cursor: pointer;
+    }
+    .check-item input {
+      margin-top: 4px;
+      width: 17px;
+      height: 17px;
+      accent-color: var(--emerald);
+      cursor: pointer;
+    }
+    .check-item.done {
+      background: var(--emerald-soft);
+      border-color: var(--emerald-border);
+    }
+    .progress-track {
+      height: 10px;
+      background: var(--surface-alt);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 10px 0 14px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #059669, #10b981);
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+
+    /* Search box */
+    .search-input {
+      width: 100%;
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 13.5px;
+      margin-bottom: 14px;
+      outline: none;
+    }
+    .search-input:focus { border-color: var(--primary); }
+
+    ul, ol { margin: 6px 0 0; padding-right: 20px; }
+    li { margin-bottom: 5px; }
+
+    @media print {
+      .tabs-bar, .print-btn, .copy-btn, .search-input { display: none !important; }
+      .tab-panel { display: block !important; margin-bottom: 24px; }
+      .hero { box-shadow: none; }
+      .card { break-inside: avoid; box-shadow: none; }
+    }
+  </style>
+<script src="/_aistudio-iframe.js?v=29045eb3"></script></head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div class="hero-top">
+        <div>
+          <span class="pill-badge">مستندات فنی و عملیاتی · Laravel 12 / PHP 8.2 / MySQL (la_saas3_db)</span>
+          <h1>راهنمای جامع «نمای کلی و ممیزی پروژه» در Sazeh Platform</h1>
+          <p>
+            مستند تعاملی برای درک نحوه کار داشبورد ممیزی زنده، معماری سه‌لایه (Core، SaaS، Plugins) و راهنمای استقرار کامل در دیتابیس روی پروژه <code>D:\lara\la-saas</code>.
+          </p>
+        </div>
+        <button type="button" class="print-btn" onclick="window.print()">چاپ / ذخیره PDF</button>
+      </div>
+      <div class="url-row">
+        <span class="url-chip">http://localhost:8000/admin/platform-config#overview</span>
+        <span class="url-chip">http://localhost:8000/admin/platform-config/overview</span>
+        <span class="url-chip">DB: la_saas3_db (127.0.0.1:3306)</span>
+      </div>
+    </header>
+
+    <nav class="tabs-bar" aria-label="بخش‌های مستندات">
+      <button type="button" class="tab-btn active" data-tab="overview">۱. کارکرد صفحه و KPIها</button>
+      <button type="button" class="tab-btn" data-tab="architecture">۲. معماری سه‌لایه</button>
+      <button type="button" class="tab-btn" data-tab="database">۳. استقرار در دیتابیس و منو</button>
+      <button type="button" class="tab-btn" data-tab="guard">۴. شبیه‌ساز ثبت‌نام و چک‌لیست</button>
+      <button type="button" class="tab-btn" data-tab="troubleshooting">۵. عیب‌یابی سریع</button>
+    </nav>
+
+    <!-- TAB 1: Overview & KPIs -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="card">
+        <h2>صفحه «نمای کلی و ممیزی پروژه» چگونه کار می‌کند؟</h2>
+        <p class="muted">
+          این صفحه در قالب Blade (<code>app/Modules/platform-settings/resources/views/admin/platform-config/index.blade.php</code>) اجرا می‌شود و هیچ داده ثابت یا مصنوعی ندارد.
+          در هر بار رفرش، مستقیماً کوئری‌های ایمن دیتابیس و بررسی‌های زمان اجرای PHP را روی سرور <code>localhost:8000</code> اجرا می‌کند.
+        </p>
+        <div class="callout callout-info">
+          <strong>راهنمای تعاملی:</strong> روی هر یک از ۴ کارت زیر کلیک کنید تا منبع دقیق جدول دیتابیس، کد بررسی‌کننده و معنی وضعیت آن را ببینید.
+        </div>
+      </div>
+
+      <div class="grid-4" id="kpi-cards">
+        <div class="kpi-card selected" data-kpi="workspaces">
+          <div class="kpi-label">فضاهای کاری ثبت‌شده</div>
+          <div class="kpi-val">2</div>
+          <div class="kpi-sub">6 نقش · 17 مجوز RBAC</div>
+          <div class="kpi-hint">کلیک برای جزئیات فنی ▾</div>
+        </div>
+        <div class="kpi-card" data-kpi="groups">
+          <div class="kpi-label">گروه‌های تنظیمات پلتفرم</div>
+          <div class="kpi-val">12</div>
+          <div class="kpi-sub">11 فیلد سیاست ثبت‌نام</div>
+          <div class="kpi-hint">کلیک برای جزئیات فنی ▾</div>
+        </div>
+        <div class="kpi-card" data-kpi="plans">
+          <div class="kpi-label">وضعیت یکتاسازی پلن‌ها</div>
+          <div class="kpi-val">1</div>
+          <div class="kpi-sub">ps_plans: 1 · panels: 1</div>
+          <div class="kpi-hint">کلیک برای جزئیات فنی ▾</div>
+        </div>
+        <div class="kpi-card" data-kpi="register">
+          <div class="kpi-label">وضعیت ثبت‌نام عمومی (/register)</div>
+          <div class="kpi-val" style="font-size:18px;">آزاد (public)</div>
+          <div class="kpi-sub">گارد EnsureRegistrationOpen فعال است</div>
+          <div class="kpi-hint">کلیک برای جزئیات فنی ▾</div>
+        </div>
+      </div>
+
+      <div class="card" id="kpi-detail-box" style="margin-top: 14px;"></div>
+
+      <div class="card">
+        <h3>۲ مسیر رسمی باز کردن این صفحه در پنل ادمین</h3>
+        <ul>
+          <li><strong>مسیر مستقیم منوی سایدبار:</strong> زیر گروه «تنظیمات سیستم ← نمای کلی و ممیزی پروژه» با آدرس <code>/admin/platform-config/overview</code> (متصل به متد <code>PlatformConfigController::overview</code> که مقدار <code>$initialTab = 'overview'</code> را به View پاس می‌دهد).</li>
+          <li><strong>تب داخلی تنظیمات پلتفرم:</strong> کلیک روی دکمه مشکی <strong>«نمای کلی و ممیزی پروژه»</strong> در بالای <code>/admin/platform-config</code> که هش <code>#overview</code> را فعال می‌کند.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- TAB 2: Three-layer Architecture -->
+    <section id="tab-architecture" class="tab-panel">
+      <div class="card">
+        <h2>معماری سه‌لایه Sazeh Platform</h2>
+        <p class="muted">
+          معماری پلتفرم به ۳ لایه با جهت وابستگی یک‌طرفه تقسیم شده است (هیچ ماژول پایینی نباید به ماژول بالایی وابسته باشد).
+          روی هر لایه کلیک کنید تا کلاس‌ها، مسئولیت‌ها و قانون Dependency Inversion آن نمایش داده شود.
+        </p>
+      </div>
+
+      <div class="grid-3">
+        <div class="layer-box selected" data-layer="core">
+          <span class="badge badge-info">لایه ۱ · هسته</span>
+          <h3 style="margin-top:8px;">Sazeh Core (packages/sazeh-core)</h3>
+          <p class="muted" style="margin:0;">هویت، Tenancy، RBAC، منوها و قرارداد <code>PlatformSettingsContract</code></p>
+        </div>
+        <div class="layer-box saas" data-layer="saas">
+          <span class="badge badge-ok">لایه ۲ · منطق SaaS</span>
+          <h3 style="margin-top:8px;">SaaS Platform (Panels &amp; Plans)</h3>
+          <p class="muted" style="margin:0;">تعریف پنل‌ها، پلن‌های تجاری، فضاهای کاری و اشتراک‌ها با کلید مرجع <code>core_plan_id</code></p>
+        </div>
+        <div class="layer-box plugins" data-layer="plugins">
+          <span class="badge badge-warn">لایه ۳ · افزونه‌ها و امنیت</span>
+          <h3 style="margin-top:8px;">Security &amp; Modules (platform-settings)</h3>
+          <p class="muted" style="margin:0;">پیاده‌سازی آداپتور تنظیمات، میدل‌ویر <code>EnsureRegistrationOpen</code> و ممیزی تغییرات</p>
+        </div>
+      </div>
+
+      <div class="card" id="layer-detail-box" style="margin-top:14px;"></div>
+
+      <div class="card">
+        <h3>گام ۱: چطور وابستگی معکوس بین Core و Platform Settings حذف شد؟</h3>
+        <p class="muted">
+          قبلاً اگر <code>sazeh-core</code> مستقیماً سرویس‌های <code>Saas\PlatformConfig</code> را صدا می‌زد، غیرفعال‌کردن ماژول تنظیمات باعث شکست هسته می‌شد.
+          با الگوی <strong>Dependency Inversion</strong> جهت وابستگی معکوس شد:
+        </p>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn" data-copy="code-dip">کپی</button>
+          <pre id="code-dip">packages/sazeh-core/src/Contracts/PlatformSettingsContract.php   (رابط در هسته)
+packages/sazeh-core/src/Support/NullPlatformSettings.php         (پیاده‌سازی پیش‌فرض هسته از config)
+app/Modules/platform-settings/src/Adapters/PlatformSettingsAdapter.php  (آداپتور متصل به دیتابیس)
+
+// در PlatformConfigServiceProvider::register():
+if (interface_exists(PlatformSettingsContract::class)) {
+    $this->app->singleton(PlatformSettingsContract::class, PlatformSettingsAdapter::class);
+}</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Database Deployment Guide -->
+    <section id="tab-database" class="tab-panel">
+      <div class="card">
+        <h2>راهنمای استقرار کامل در دیتابیس MySQL (<code>la_saas3_db</code>)</h2>
+        <p class="muted">
+          تمام تغییرات دیتابیس به‌صورت Idempotent (بدون تخریب داده‌های موجود و قابل اجرای مجدد) در ۳ فایل Migration طراحی شده‌اند.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>نام فایل Migration</th>
+              <th>جداول هدف</th>
+              <th>عملکرد دقیق در دیتابیس</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>2026_11_25_000010_unify_plans_core_plan_id.php</code></td>
+              <td><code>core_plans</code>, <code>core_plan_features</code>, <code>ps_plans</code>, <code>panel_definitions</code>, <code>core_workspaces</code></td>
+              <td>افزودن ستون <code>core_plan_id</code> به <code>ps_plans</code> (Unique) و <code>panel_definitions</code> (Index)، همگام‌سازی خودکار پنل‌ها و پلن‌ها با <code>core_plans</code>، ثبت محدودیت‌ها در <code>core_plan_features</code> و پرکردن <code>plan_id</code> فضاهای کاری بدون پلن.</td>
+            </tr>
+            <tr>
+              <td><code>2026_11_26_000011_add_platform_audit_menu_item.php</code></td>
+              <td><code>core_menu_items</code>, <code>core_menu_item_role</code></td>
+              <td>درج آیتم منوی <code>p.platform-audit</code> زیر گروه <code>p.system</code> («تنظیمات سیستم»).</td>
+            </tr>
+            <tr>
+              <td><code>2026_11_26_000012_fix_platform_audit_menu_item_url.php</code></td>
+              <td><code>core_menu_items</code>, <code>core_menu_item_role</code>, <code>cache</code></td>
+              <td>تبدیل نوع منو به <code>url</code> با مقصد <code>/admin/platform-config/overview</code>، اتصال دسترسی به نقش «مالک سایت» (<code>grants_all = 1</code> یا <code>key = 'admin'</code>) و پاک‌سازی کش <code>sazeh:menu</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>معماری یکپارچه‌سازی ۳ جدول پلن (گام ۲)</h3>
+          <ul>
+            <li><strong><code>core_plans</code> + <code>core_plan_features</code>:</strong> مرجع واحد فنی (Entitlement) که <code>core_workspaces.plan_id</code> به آن اشاره می‌کند.</li>
+            <li><strong><code>ps_plans</code>:</strong> کاتالوگ قیمت‌گذاری، دوره Trial/Grace و اتصال به <code>ps_discount_campaigns</code> از طریق <code>core_plan_id</code>.</li>
+            <li><strong><code>panel_definitions</code>:</strong> متادیتای پنل‌های تجاری (عنوان، ظرفیت کاربر) متصل به <code>core_plan_id</code>.</li>
+          </ul>
+          <div class="callout callout-ok">
+            نتیجه: هر پنل یا پلن تجاری دقیقاً یک رکورد متناظر در <code>core_plans</code> دارد و تداخلی در بررسی مجوزهای کاربران پیش نمی‌آید.
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>منطق ثبت منو و جلوگیری از خطای <code>AuthorizePage</code></h3>
+          <p class="muted">
+            در Sazeh Core دو نوع بررسی دسترسی داریم:
+          </p>
+          <ul>
+            <li>آیتم منوی <code>type = 'page'</code> نیازمند ثبت نام روت در فایل تعریف ماژول (<code>ModuleRegistry</code>) است؛ در غیر این صورت مدیریت منو خطای «مقصد وجود ندارد» می‌دهد.</li>
+            <li>برای منوی «نمای کلی و ممیزی پروژه»، منو از نوع <code>type = 'url'</code> با مسیر <code>/admin/platform-config/overview</code> ساخته شده و در جدول <code>core_menu_item_role</code> به نقش مالک سایت وصل شده است.</li>
+            <li>در سمت روت لاراول (<code>routes/admin.php</code>)، روت <code>/overview</code> با <code>withoutMiddleware([AuthorizePage::class])</code> از بررسی رجیستری صفحه مستثنا شده ولی همچنان زیر چتر امنیتی <code>sazeh</code> و <code>sazeh.can:platform-config.view</code> محافظت می‌شود.</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>دستورات استقرار استاندارد در <code>D:\lara\la-saas</code></h3>
+        <p class="muted">پس از کپی پوشه‌های <code>app</code>، <code>packages</code> و <code>database</code> از فایل ZIP در ریشه پروژه:</p>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn" data-copy="code-deploy">کپی</button>
+          <pre id="code-deploy">composer dump-autoload
+php artisan migrate
+php artisan optimize:clear</pre>
+        </div>
+        <p class="muted" style="margin-top:12px;">کوئری SQL اختیاری برای راستی‌آزمایی سلامت جداول در phpMyAdmin / MySQL:</p>
+        <div class="code-wrap">
+          <button type="button" class="copy-btn" data-copy="code-sql">کپی</button>
+          <pre id="code-sql">SELECT id, key, title, is_active FROM core_plans;
+SELECT id, core_plan_id, code, name FROM ps_plans;
+SELECT id, core_plan_id, code, title FROM panel_definitions;
+SELECT id, `key`, title, type, route, url FROM core_menu_items WHERE `key` = 'p.platform-audit';</pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: Simulator & Checklist -->
+    <section id="tab-guard" class="tab-panel">
+      <div class="card">
+        <h2>شبیه‌ساز گام ۳: رفتار میدل‌ویر <code>EnsureRegistrationOpen</code></h2>
+        <p class="muted">
+          میدل‌ویر <code>Sazeh\Core\Http\Middleware\EnsureRegistrationOpen</code> مقدار <code>registration.mode</code> را مستقیماً از دیتابیس (جدول <code>platform_settings</code> کلید <code>registration.mode</code> یا <code>auth.public_registration</code> و در ادامه <code>core_settings</code>) می‌خواند.
+          حالت دلخواه را انتخاب کنید تا خروجی واقعی سرور روی <code>GET /register</code> و <code>POST /register</code> را ببینید:
+        </p>
+
+        <div class="sim-controls">
+          <button type="button" class="sim-toggle active-public" id="sim-btn-public">حالت آزاد (public / public_registration = 1)</button>
+          <button type="button" class="sim-toggle" id="sim-btn-closed">حالت بسته (closed / public_registration = 0)</button>
+        </div>
+
+        <div id="sim-output" class="callout callout-ok"></div>
+
+        <div class="callout callout-warn">
+          <strong>بسیار مهم برای تکمیل گام ۳ روی روت‌ها:</strong> فایل کلاس <code>EnsureRegistrationOpen.php</code> در پوشه میدل‌ویرهای هسته نصب شده است. برای اینکه درخواست‌های مستقیم <code>GET/POST /register</code> واقعاً متوقف شوند، مطمئن شوید در فایل روت‌های احراز هویت هسته (مثلاً <code>packages/sazeh-core/routes/auth.php</code>) این میدل‌ویر به روت‌های ثبت‌نام متصل شده باشد:
+          <div class="code-wrap">
+            <button type="button" class="copy-btn" data-copy="code-route-guard">کپی</button>
+            <pre id="code-route-guard">Route::middleware(['web', 'guest', \Sazeh\Core\Http\Middleware\EnsureRegistrationOpen::class])
+    ->group(function () {
+        Route::get('/register', [RegisterController::class, 'show'])->name('sazeh.register');
+        Route::post('/register', [RegisterController::class, 'store'])->name('sazeh.register.store');
+    });</pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <h2 style="margin:0;">چک‌لیست عملیاتی استقرار و تست نهایی</h2>
+          <span id="checklist-counter" class="badge badge-info">0 از 6 انجام شده</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="checklist-progress"></div></div>
+
+        <div id="checklist-container">
+          <label class="check-item"><input type="checkbox" data-id="c1" /> <span><strong>۱. سرویس MySQL فعال است:</strong> از روشن بودن MySQL روی پورت <code>3306</code> در XAMPP اطمینان دارم.</span></label>
+          <label class="check-item"><input type="checkbox" data-id="c2" /> <span><strong>۲. فایل‌های ZIP در ریشه استخراج شدند:</strong> پوشه‌های <code>app</code>، <code>packages</code> و <code>database</code> مستقیماً روی <code>D:\lara\la-saas</code> جایگزین شدند (بدون پوشه تو در تو).</span></label>
+          <label class="check-item"><input type="checkbox" data-id="c3" /> <span><strong>۳. مایگریشن‌ها اجرا شدند:</strong> دستور <code>php artisan migrate</code> بدون خطا اجرا و <code>000010</code>، <code>000011</code> و <code>000012</code> ثبت شدند.</span></label>
+          <label class="check-item"><input type="checkbox" data-id="c4" /> <span><strong>۴. کش پاک‌سازی شد:</strong> دستور <code>php artisan optimize:clear</code> اجرا شد و منوی «نمای کلی و ممیزی پروژه» در سایدبار ظاهر شد.</span></label>
+          <label class="check-item"><input type="checkbox" data-id="c5" /> <span><strong>۵. کارت‌های ممیزی سبز هستند:</strong> در صفحه <code>/admin/platform-config#overview</code> هر ۳ گام وضعیت سبز (نصب‌شده / اجراشده / آماده اعمال) دارند.</span></label>
+          <label class="check-item"><input type="checkbox" data-id="c6" /> <span><strong>۶. تست 403 ثبت‌نام انجام شد:</strong> با خاموش کردن <code>public_registration</code> در تب ۲، مسیر <code>/register</code> پاسخ <code>403 Forbidden</code> می‌دهد.</span></label>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: Troubleshooting -->
+    <section id="tab-troubleshooting" class="tab-panel">
+      <div class="card">
+        <h2>جستجو و عیب‌یابی خطاهای واقعی استقرار</h2>
+        <input type="text" id="faq-search" class="search-input" placeholder="عبارت خطا را بنویسید (مثلاً 2002، Nothing to migrate، هیچ نقشی، 403، overview)..." />
+        <table>
+          <thead>
+            <tr>
+              <th style="width:30%;">خطا یا نشانه مشاهده‌شده</th>
+              <th style="width:32%;">علت ریشه‌ای</th>
+              <th style="width:38%;">راه‌حل دقیق</th>
+            </tr>
+          </thead>
+          <tbody id="faq-tbody">
+            <tr>
+              <td><code>SQLSTATE[HY000] [2002] No connection could be made... 127.0.0.1:3306</code></td>
+              <td>سرویس MySQL در ویندوز (XAMPP) خاموش است.</td>
+              <td>در XAMPP Control Panel روی دکمه <strong>Start</strong> مقابل MySQL کلیک کنید و سپس <code>php artisan migrate</code> را بزنید.</td>
+            </tr>
+            <tr>
+              <td><code>php artisan migrate -> INFO Nothing to migrate</code></td>
+              <td>فایل‌های مایگریشن داخل زیرپوشه‌ای دیگر استخراج شده‌اند و به <code>database/migrations</code> نرسیده‌اند، یا قبلاً اجرا شده‌اند.</td>
+              <td>مطمئن شوید فایل‌های <code>2026_11_*.php</code> مستقیماً داخل <code>D:\lara\la-saas\database\migrations\</code> قرار دارند.</td>
+            </tr>
+            <tr>
+              <td><code>مقصد فعلی admin.platform-config.overview دیگر وجود ندارد</code> / برچسب <code>هیچ نقشی</code></td>
+              <td>آیتم منو از نوع <code>page</code> تعریف شده بود در حالی که روت در <code>ModuleRegistry</code> ثبت نشده است.</td>
+              <td>مایگریشن <code>2026_11_26_000012_fix_platform_audit_menu_item_url.php</code> را اجرا کنید تا منو به نوع <code>url</code> با نقش مالک سایت تبدیل شود، سپس <code>php artisan optimize:clear</code> بزنید.</td>
+            </tr>
+            <tr>
+              <td>خطای <code>403 - این صفحه ثبت نشده است (AuthorizePage)</code></td>
+              <td>میدل‌ویر سراسری <code>sazeh</code> شامل <code>AuthorizePage</code> روی یک روت غیرثبت‌شده در رجیستری اجرا شده است.</td>
+              <td>در <code>routes/admin.php</code> روت‌های کمکی مانند <code>/overview</code> را داخل گروه <code>withoutMiddleware([AuthorizePage::class])</code> بگذارید و فقط با <code>sazeh.can:...</code> محافظت کنید.</td>
+            </tr>
+            <tr>
+              <td>تغییر <code>public_registration</code> ذخیره می‌شود اما <code>/register</code> هنوز باز است</td>
+              <td>میدل‌ویر <code>EnsureRegistrationOpen</code> هنوز به تعریف روت‌های <code>/register</code> در پکیج هسته وصل نشده است.</td>
+              <td>در فایل روت احراز هویت هسته، <code>\Sazeh\Core\Http\Middleware\EnsureRegistrationOpen::class</code> را به گروه روت <code>GET/POST /register</code> اضافه کرده و <code>php artisan optimize:clear</code> بزنید.</td>
+            </tr>
+            <tr>
+              <td>کلاس <code>PlatformSettingsContract</code> در صفحه ممیزی «ناقص» است</td>
+              <td>فایل‌های گام ۱ در مسیر PSR-4 قرار نگرفته‌اند یا Autoload Composer به‌روز نشده است.</td>
+              <td>فایل‌های <code>packages/sazeh-core/src/Contracts/PlatformSettingsContract.php</code> و <code>PlatformSettingsAdapter.php</code> را بررسی کرده و <code>composer dump-autoload</code> بزنید.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      // 1. Tab switching
+      var tabBtns = document.querySelectorAll('.tab-btn');
+      var tabPanels = document.querySelectorAll('.tab-panel');
+      tabBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var target = btn.getAttribute('data-tab');
+          tabBtns.forEach(function (b) { b.classList.remove('active'); });
+          tabPanels.forEach(function (p) { p.classList.remove('active'); });
+          btn.classList.add('active');
+          var panel = document.getElementById('tab-' + target);
+          if (panel) panel.classList.add('active');
+        });
+      });
+
+      // 2. KPI interactive details
+      var kpiDetails = {
+        workspaces: {
+          title: 'جزئیات کارت «فضاهای کاری ثبت‌شده»',
+          tables: 'core_workspaces · core_roles · core_permissions',
+          desc: 'در قالب index.blade.php از تابع $safeCount() استفاده می‌شود تا بدون خطا در صورت نبود جدول، تعداد فضاهای کاری (مشتریان SaaS)، تعداد نقش‌های تعریف‌شده و تعداد مجوزهای RBAC ماژول‌ها را از دیتابیس la_saas3_db شمارش کند.'
+        },
+        groups: {
+          title: 'جزئیات کارت «گروه‌های تنظیمات پلتفرم»',
+          tables: 'config/platform-config.php · registration_field_policies · platform_settings',
+          desc: 'تعداد دسته‌های تنظیماتی بارگذاری‌شده توسط PlatformConfigController را به همراه تعداد ردیف‌های سیاست فیلدهای ثبت‌نام (الزامی، اختیاری، مخفی) نمایش می‌دهد.'
+        },
+        plans: {
+          title: 'جزئیات کارت «وضعیت یکتاسازی پلن‌ها»',
+          tables: 'core_plans · ps_plans · panel_definitions',
+          desc: 'تعداد رکوردهای مرجع در core_plans را با جداول تجاری ps_plans و panel_definitions مقایسه می‌کند. هم‌تراز بودن اعداد تأیید می‌کند که مایگریشن یکتاسازی پلن‌ها (گام ۲) با موفقیت تمام رکوردها را به core_plan_id متصل کرده است.'
+        },
+        register: {
+          title: 'جزئیات کارت «وضعیت ثبت‌نام عمومی (/register)»',
+          tables: 'platform_settings (auth.public_registration) · core_settings · EnsureRegistrationOpen',
+          desc: 'مقدار زمان اجرای config("sazeh.registration.mode") را که هنگام بوت توسط PlatformConfigServiceProvider از دیتابیس خوانده می‌شود گزارش می‌دهد و با class_exists بررسی می‌کند که کلاس گارد EnsureRegistrationOpen روی سرور موجود باشد.'
+        }
+      };
+
+      var kpiBox = document.getElementById('kpi-detail-box');
+      var kpiCards = document.querySelectorAll('.kpi-card');
+      function renderKpi(key) {
+        var d = kpiDetails[key];
+        if (!d || !kpiBox) return;
+        kpiBox.innerHTML =
+          '<h3>' + d.title + '</h3>' +
+          '<p style="margin:6px 0;"><span class="badge badge-info">منبع: </span> <code>' + d.tables + '</code></p>' +
+          '<p class="muted" style="margin:0;">' + d.desc + '</p>';
+      }
+      kpiCards.forEach(function (card) {
+        card.addEventListener('click', function () {
+          kpiCards.forEach(function (c) { c.classList.remove('selected'); });
+          card.classList.add('selected');
+          renderKpi(card.getAttribute('data-kpi'));
+        });
+      });
+      renderKpi('workspaces');
+
+      // 3. Layer Explorer
+      var layerDetails = {
+        core: {
+          title: 'لایه ۱: Sazeh Core — هسته مستقل پلتفرم',
+          files: 'packages/sazeh-core/src/Contracts/PlatformSettingsContract.php · Support/NullPlatformSettings.php · Access/Gatekeeper.php · Http/Middleware/AuthorizePage.php',
+          body: 'هسته مسئول احراز هویت، مدیریت فضاهای کاری، نقش‌ها (RBAC)، ساختار منو و دروازه AuthorizePage است. به لطف گام ۱، هسته فقط به اینترفیس PlatformSettingsContract وابسته است و اگر ماژول تنظیمات پلتفرم نصب نباشد از NullPlatformSettings (مقادیر config) استفاده می‌کند.'
+        },
+        saas: {
+          title: 'لایه ۲: SaaS Platform — پنل‌ها، پلن‌ها و اشتراک‌ها',
+          files: 'core_plans · core_plan_features · ps_plans · panel_definitions · database/migrations/2026_11_25_000010_unify_plans_core_plan_id.php',
+          body: 'پلن‌های فنی و محدودیت‌های آن‌ها (تعداد کاربر، سایت، دامنه، فضا) در core_plans و core_plan_features متمرکز شده‌اند. جداول تجاری ps_plans و panel_definitions از طریق کلید خارجی core_plan_id به این مرجع واحد متصل می‌شوند تا هیچ ناهماهنگی در دسترسی خریداران رخ ندهد.'
+        },
+        plugins: {
+          title: 'لایه ۳: Security & Plugins — ماژول تنظیمات و کنترل دسترسی ثبت‌نام',
+          files: 'app/Modules/platform-settings/src/Adapters/PlatformSettingsAdapter.php · PlatformConfigServiceProvider.php · packages/sazeh-core/src/Http/Middleware/EnsureRegistrationOpen.php',
+          body: 'ماژول platform-settings تمام ۱۲ گروه تنظیمات را مدیریت می‌کند، تغییرات را در setting_audit_logs ثبت می‌کند و از طریق PlatformSettingsAdapter قرارداد هسته را پیاده‌سازی می‌نماید. میدل‌ویر EnsureRegistrationOpen نیز هنگام بسته بودن ثبت‌نام، درخواست‌های GET و POST به /register را با کد 403 متوقف می‌کند.'
+        }
+      };
+
+      var layerBox = document.getElementById('layer-detail-box');
+      var layerCards = document.querySelectorAll('.layer-box');
+      function renderLayer(key) {
+        var d = layerDetails[key];
+        if (!d || !layerBox) return;
+        layerBox.innerHTML =
+          '<h3>' + d.title + '</h3>' +
+          '<p style="margin:6px 0;"><strong>فایل‌ها و جداول کلیدی:</strong> <code>' + d.files + '</code></p>' +
+          '<p class="muted" style="margin:0;">' + d.body + '</p>';
+      }
+      layerCards.forEach(function (box) {
+        box.addEventListener('click', function () {
+          layerCards.forEach(function (b) { b.classList.remove('selected'); });
+          box.classList.add('selected');
+          renderLayer(box.getAttribute('data-layer'));
+        });
+      });
+      renderLayer('core');
+
+      // 4. Registration Guard Simulator
+      var btnPub = document.getElementById('sim-btn-public');
+      var btnCls = document.getElementById('sim-btn-closed');
+      var simOut = document.getElementById('sim-output');
+      function setSim(mode) {
+        if (!simOut) return;
+        if (mode === 'public') {
+          btnPub.className = 'sim-toggle active-public';
+          btnCls.className = 'sim-toggle';
+          simOut.className = 'callout callout-ok';
+          simOut.innerHTML =
+            '<strong>وضعیت فعلی دیتابیس: <code>registration.mode = public</code></strong>' +
+            '<ul>' +
+            '<li><code>GET /register</code> ← پاسخ <strong>HTTP 200 OK</strong> (نمایش فرم ثبت‌نام با فیلدهای <code>registration_field_policies</code>)</li>' +
+            '<li><code>POST /register</code> ← پاسخ <strong>HTTP 201 / Redirect</strong> (ایجاد حساب و فضای کاری طبق سیاست‌ها)</li>' +
+            '<li>صفحه لاگین (<code>/login</code>) لینک «ایجاد حساب جدید» را نمایش می‌دهد.</li>' +
+            '</ul>';
+        } else {
+          btnPub.className = 'sim-toggle';
+          btnCls.className = 'sim-toggle active-closed';
+          simOut.className = 'callout callout-err';
+          simOut.innerHTML =
+            '<strong>وضعیت فعلی دیتابیس: <code>registration.mode = closed</code></strong>' +
+            '<ul>' +
+            '<li><code>GET /register</code> ← مسدودشده با <strong>HTTP 403 Forbidden</strong> («ثبت‌نام عمومی در حال حاضر بسته است.»)</li>' +
+            '<li><code>POST /register</code> ← مسدودشده با <strong>HTTP 403 Forbidden</strong> + ثبت هشدار امنیتی در لاگ لاراول</li>' +
+            '<li>درخواست‌های JSON ← پاسخ <code>{"ok":false,"code":"registration_closed"}</code> با کد <strong>403</strong></li>' +
+            '</ul>';
+        }
+      }
+      btnPub.addEventListener('click', function () { setSim('public'); });
+      btnCls.addEventListener('click', function () { setSim('closed'); });
+      setSim('public');
+
+      // 5. Deployment Checklist with localStorage
+      var checks = document.querySelectorAll('#checklist-container input[type="checkbox"]');
+      var counterEl = document.getElementById('checklist-counter');
+      var progressEl = document.getElementById('checklist-progress');
+      var storageKey = 'sazeh_overview_checklist_v1';
+      var saved = {};
+      try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}'); } catch (e) {}
+
+      function updateChecklist() {
+        var total = checks.length;
+        var done = 0;
+        var state = {};
+        checks.forEach(function (chk) {
+          var id = chk.getAttribute('data-id');
+          state[id] = chk.checked;
+          if (chk.checked) {
+            done++;
+            chk.parentElement.classList.add('done');
+          } else {
+            chk.parentElement.classList.remove('done');
+          }
+        });
+        if (counterEl) counterEl.textContent = done + ' از ' + total + ' انجام شده';
+        if (progressEl) progressEl.style.width = Math.round((done / total) * 100) + '%';
+        try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch (e) {}
+      }
+
+      checks.forEach(function (chk) {
+        var id = chk.getAttribute('data-id');
+        if (saved[id]) chk.checked = true;
+        chk.addEventListener('change', updateChecklist);
+      });
+      updateChecklist();
+
+      // 6. Troubleshooting live search
+      var searchInput = document.getElementById('faq-search');
+      var rows = document.querySelectorAll('#faq-tbody tr');
+      if (searchInput) {
+        searchInput.addEventListener('input', function () {
+          var q = searchInput.value.trim().toLowerCase();
+          rows.forEach(function (row) {
+            var txt = row.textContent.toLowerCase();
+            row.style.display = (!q || txt.indexOf(q) !== -1) ? '' : 'none';
+          });
+        });
+      }
+
+      // 7. Copy buttons
+      document.querySelectorAll('.copy-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var targetId = btn.getAttribute('data-copy');
+          var el = document.getElementById(targetId);
+          if (!el) return;
+          var text = el.textContent;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+              btn.textContent = 'کپی شد!';
+              setTimeout(function () { btn.textContent = 'کپی'; }, 1400);
+            });
+          } else {
+            var ta = document.createElement('textarea');
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+            btn.textContent = 'کپی شد!';
+            setTimeout(function () { btn.textContent = 'کپی'; }, 1400);
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

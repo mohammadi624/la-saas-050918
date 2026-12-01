@@ -1,0 +1,414 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Modules\Media\Jobs\ProcessMediaUploadJob;
+use App\Modules\Media\Services\MediaService;
+use App\Modules\PublicCustomer\Services\PublicCustomerService;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class SazehPilotCoreTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->ensureInMemoryTestingSchema();
+    }
+
+    private function ensureInMemoryTestingSchema(): void
+    {
+        $isMemorySqlite = config('database.default') === 'sqlite'
+            && config('database.connections.sqlite.database') === ':memory:';
+
+        if (!$isMemorySqlite) {
+            return;
+        }
+
+        if (!Schema::hasTable('users')) {
+            Schema::create('users', function (Blueprint $table) {
+                $table->id();
+                $table->string('name');
+                $table->string('email')->nullable()->unique();
+                $table->string('mobile', 32)->nullable()->index();
+                $table->string('status', 32)->default('active');
+                $table->unsignedBigInteger('platform_role_id')->nullable();
+                $table->string('referral_code', 32)->nullable();
+                $table->unsignedBigInteger('referred_by_user_id')->nullable();
+                $table->timestamp('mobile_verified_at')->nullable();
+                $table->string('password');
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        }
+
+        if (!Schema::hasTable('core_public_accounts')) {
+            Schema::create('core_public_accounts', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('user_id')->nullable()->index();
+                $table->string('full_name')->nullable();
+                $table->string('mobile', 32)->nullable()->index();
+                $table->string('actor_type', 32)->default('user');
+                $table->string('referral_code', 32)->nullable();
+                $table->string('referred_by_code', 32)->nullable();
+                $table->boolean('otp_verified')->default(false);
+                $table->timestamp('otp_verified_at')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('core_workspaces')) {
+            Schema::create('core_workspaces', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('owner_id')->nullable()->index();
+                $table->string('name');
+                $table->string('slug')->nullable()->unique();
+                $table->string('type', 32)->default('standard');
+                $table->string('status', 32)->default('active');
+                $table->unsignedBigInteger('plan_id')->nullable();
+                $table->longText('settings')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('core_memberships')) {
+            Schema::create('core_memberships', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('workspace_id')->index();
+                $table->unsignedBigInteger('user_id')->index();
+                $table->unsignedBigInteger('role_id')->nullable();
+                $table->string('status', 32)->default('active');
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('core_workspace_features')) {
+            Schema::create('core_workspace_features', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('workspace_id')->index();
+                $table->string('feature', 64)->index();
+                $table->boolean('enabled')->default(true);
+                $table->integer('limit_value')->nullable();
+                $table->boolean('is_unlimited')->default(false);
+            });
+        }
+
+        if (!Schema::hasTable('core_menu_items')) {
+            Schema::create('core_menu_items', function (Blueprint $table) {
+                $table->id();
+                $table->string('panel', 32);
+                $table->string('key', 64)->nullable();
+                $table->unsignedBigInteger('parent_id')->nullable();
+                $table->string('title');
+                $table->string('icon', 64)->nullable();
+                $table->string('type', 32)->default('page');
+                $table->string('route', 120)->nullable();
+                $table->string('url', 255)->nullable();
+                $table->unsignedBigInteger('html_page_id')->nullable();
+                $table->string('permission', 120)->nullable();
+                $table->boolean('new_tab')->default(false);
+                $table->boolean('is_active')->default(true);
+                $table->boolean('is_system')->default(false);
+                $table->integer('sort')->default(50);
+                $table->string('module', 64)->nullable();
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        }
+
+        if (!Schema::hasTable('platform_settings')) {
+            Schema::create('platform_settings', function (Blueprint $table) {
+                $table->id();
+                $table->string('scope', 32)->default('platform');
+                $table->unsignedBigInteger('scope_id')->nullable();
+                $table->string('group_name', 64);
+                $table->string('setting_key', 120);
+                $table->longText('setting_value')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        app(MediaService::class)->ensureSchema();
+    }
+
+    public function test_core_routes_and_modules_are_registered(): void
+    {
+        $this->assertTrue(Route::has('customer.login'));
+        $this->assertTrue(Route::has('customer.register'));
+        $this->assertTrue(Route::has('customer.dashboard'));
+        $this->assertTrue(Route::has('customer.upgrade'));
+        $this->assertTrue(Route::has('sazeh.media.index'));
+        $this->assertTrue(Route::has('sazeh.media.upload'));
+        $this->assertTrue(Route::has('admin.media.index'));
+        $this->assertTrue(Route::has('admin.platform-config.index'));
+
+        if (class_exists(\Sazeh\Core\Modules\ModuleRegistry::class)
+            && app()->bound(\Sazeh\Core\Modules\ModuleRegistry::class)) {
+            $registry = app(\Sazeh\Core\Modules\ModuleRegistry::class);
+            $catalog = $registry->permissionCatalog();
+            $this->assertIsArray($catalog);
+            $this->assertArrayHasKey('media.view', $catalog);
+            $this->assertArrayHasKey('label', $catalog['media.view']);
+            if (method_exists($registry, 'pages')) {
+                $this->assertIsArray($registry->pages());
+            } elseif (method_exists($registry, 'allPages')) {
+                $this->assertIsArray($registry->allPages());
+            }
+        }
+    }
+
+    public function test_obsolete_site_settings_menu_item_is_cleaned_up(): void
+    {
+        $exists = DB::table('core_menu_items')
+            ->where('route', 'site-settings.index')
+            ->whereNull('deleted_at')
+            ->exists();
+
+        $this->assertFalse($exists, 'آیتم منسوخ‌شده site-settings.index نباید در منوهای فعال وجود داشته باشد.');
+    }
+
+    public function test_public_customer_registers_without_workspace_or_membership(): void
+    {
+        /** @var PublicCustomerService $svc */
+        $svc = app(PublicCustomerService::class);
+
+        $mobile = '0999' . random_int(1000000, 9999999);
+        $userId = null;
+
+        try {
+            $userPayload = [
+                'name' => 'مشتری تست خودکار',
+                'email' => 'cust_' . Str::lower(Str::random(6)) . '@example.test',
+                'password' => Hash::make('Secret@12345'),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+            if (Schema::hasColumn('users', 'mobile')) {
+                $userPayload['mobile'] = $mobile;
+            }
+            if (Schema::hasColumn('users', 'status')) {
+                $userPayload['status'] = 'active';
+            }
+
+            $userId = DB::table('users')->insertGetId($userPayload);
+            $user = User::query()->findOrFail($userId);
+
+            $acc = $svc->ensureCustomerAccount($userId, true);
+
+            $this->assertNotNull($acc);
+            $this->assertSame('customer', $acc->actor_type ?? null);
+            $this->assertTrue($svc->canLoginAsPublicCustomer($user));
+            $this->assertFalse($svc->hasSaaSPanelContext($user));
+
+            if (Schema::hasColumn('core_workspaces', 'owner_id')) {
+                $wsCount = DB::table('core_workspaces')->where('owner_id', $userId)->count();
+                $this->assertSame(0, $wsCount);
+            }
+            $memCount = DB::table('core_memberships')->where('user_id', $userId)->count();
+            $this->assertSame(0, $memCount);
+        } finally {
+            if ($userId) {
+                if (Schema::hasTable('core_public_accounts')) {
+                    DB::table('core_public_accounts')->where('user_id', $userId)->delete();
+                }
+                DB::table('users')->where('id', $userId)->delete();
+            }
+        }
+    }
+
+    public function test_media_upload_enforces_workspace_quota_and_dispatches_queue_job(): void
+    {
+        Storage::fake('public');
+
+        /** @var MediaService $media */
+        $media = app(MediaService::class);
+        $media->ensureSchema();
+
+        $ownerId = (int) (DB::table('users')->orderBy('id')->value('id') ?? 0);
+        $createdTempOwner = false;
+        if ($ownerId <= 0) {
+            $ownerId = DB::table('users')->insertGetId([
+                'name' => 'مالک تست رسانه',
+                'email' => 'owner_' . Str::lower(Str::random(6)) . '@example.test',
+                'password' => Hash::make('Secret@12345'),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $createdTempOwner = true;
+        }
+
+        $wsId = null;
+        $uploadedIds = [];
+        $oldQueueConn = config('queue.default');
+
+        try {
+            $wsPayload = [
+                'name' => 'فضای تست رسانه ' . Str::random(4),
+                'slug' => 'media-test-' . Str::lower(Str::random(6)),
+                'status' => 'active',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+            if (Schema::hasColumn('core_workspaces', 'owner_id')) {
+                $wsPayload['owner_id'] = $ownerId;
+            }
+            if (Schema::hasColumn('core_workspaces', 'type')) {
+                $wsPayload['type'] = 'standard';
+            }
+
+            $wsId = DB::table('core_workspaces')->insertGetId($wsPayload);
+
+            // تنظیم سهمیه تست روی 1 مگابایت
+            $media->setWorkspaceQuotaMb($wsId, 1);
+            $summary = $media->getWorkspaceQuotaSummary($wsId);
+            $this->assertSame(1, $summary['quota_mb']);
+            $this->assertFalse($summary['unlimited']);
+
+            // تست ارسال به صف هنگام فعال بودن درایور database
+            Queue::fake();
+            config(['queue.default' => 'database']);
+
+            $fakeFile = UploadedFile::fake()->create('sample-doc.pdf', 300, 'application/pdf');
+            $record = $media->upload($fakeFile, [
+                'workspace_id' => $wsId,
+                'user_id' => $ownerId,
+                'collection' => 'documents',
+            ]);
+            $uploadedIds[] = (int) $record->id;
+
+            Queue::assertPushed(ProcessMediaUploadJob::class, function (ProcessMediaUploadJob $job) use ($record) {
+                return $job->mediaId === (int) $record->id;
+            });
+
+            // اجرای پردازش Job به‌صورت مستقیم و بررسی آماده شدن فایل
+            (new ProcessMediaUploadJob((int) $record->id))->handle($media);
+            $fresh = DB::table('core_media_files')->where('id', $record->id)->first();
+            $this->assertSame('ready', $fresh->processing_status);
+            $this->assertNotEmpty($fresh->sha256);
+
+            // فایل دوم 850 کیلوبایت باید از سقف 1MB عبور کرده و رد شود
+            $tooLarge = UploadedFile::fake()->create('too-big.pdf', 850, 'application/pdf');
+            $rejected = false;
+            try {
+                $over = $media->upload($tooLarge, ['workspace_id' => $wsId, 'user_id' => $ownerId]);
+                $uploadedIds[] = (int) $over->id;
+            } catch (\RuntimeException $e) {
+                $rejected = str_contains($e->getMessage(), 'سهمیه');
+            }
+            $this->assertTrue($rejected, 'آپلود مازاد بر سهمیه باید با خطای سهمیه مسدود شود.');
+
+            // حذف فایل و بررسی آزاد شدن سهمیه
+            $this->assertTrue($media->deleteFile((int) $record->id, $wsId, true));
+            $afterDelete = $media->getWorkspaceQuotaSummary($wsId);
+            $this->assertSame(0, $afterDelete['used_bytes']);
+        } finally {
+            config(['queue.default' => $oldQueueConn]);
+            foreach ($uploadedIds as $mid) {
+                $media->deleteFile($mid, $wsId, true);
+                DB::table('core_media_files')->where('id', $mid)->delete();
+            }
+            if ($wsId) {
+                if (Schema::hasTable('core_workspace_features')) {
+                    DB::table('core_workspace_features')->where('workspace_id', $wsId)->delete();
+                }
+                DB::table('core_workspaces')->where('id', $wsId)->delete();
+            }
+            if ($createdTempOwner && $ownerId) {
+                DB::table('users')->where('id', $ownerId)->delete();
+            }
+        }
+    }
+
+    public function test_panel_definition_storage_quota_and_extra_storage_addon_apply_to_workspace(): void
+    {
+        /** @var MediaService $media */
+        $media = app(MediaService::class);
+        $media->ensureSchema();
+
+        if (!Schema::hasTable('core_plans')) {
+            Schema::create('core_plans', function (Blueprint $table) {
+                $table->id();
+                $table->string('code')->nullable();
+                $table->string('title')->nullable();
+                $table->unsignedInteger('storage_mb')->nullable();
+                $table->timestamps();
+            });
+        }
+        if (!Schema::hasTable('panel_orders')) {
+            Schema::create('panel_orders', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('workspace_id');
+                $table->string('status', 32)->default('pending');
+                $table->longText('meta')->nullable();
+                $table->longText('selected_addons')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        $planId = null;
+        $wsId = null;
+        $ordId = null;
+
+        try {
+            $planId = DB::table('core_plans')->insertGetId([
+                'code' => 'pro-storage-' . Str::lower(Str::random(4)),
+                'title' => 'پنل تست سهمیه',
+                'storage_mb' => 500,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $wsId = DB::table('core_workspaces')->insertGetId([
+                'name' => 'فضای تست پلن ' . Str::random(4),
+                'slug' => 'plan-ws-' . Str::lower(Str::random(6)),
+                'status' => 'active',
+                'plan_id' => $planId,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $ordId = DB::table('panel_orders')->insertGetId([
+                'workspace_id' => $wsId,
+                'status' => 'paid',
+                'meta' => json_encode([
+                    'selected_addons' => [
+                        [
+                            'key' => 'extra-storage',
+                            'title' => 'فضای ذخیره‌سازی اضافه (۱۰ گیگابایت)',
+                            'qty' => 1,
+                        ],
+                    ],
+                ], JSON_UNESCAPED_UNICODE),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            // ۵۰۰ مگابایت پایه پلن + ۱۰۲۴۰ مگابایت افزونه = ۱۰۷۴۰ مگابایت
+            $summary = $media->getWorkspaceQuotaSummary($wsId);
+            $this->assertSame(10740, $summary['quota_mb']);
+            $this->assertSame('plan_addon', $summary['source']);
+
+            // تنظیم دستی در /admin/media باید اولویت بالاتر داشته باشد
+            $media->setWorkspaceQuotaMb($wsId, 2048);
+            $override = $media->getWorkspaceQuotaSummary($wsId);
+            $this->assertSame(2048, $override['quota_mb']);
+            $this->assertSame('workspace_override', $override['source']);
+        } finally {
+            if ($ordId) DB::table('panel_orders')->where('id', $ordId)->delete();
+            if ($wsId) {
+                DB::table('core_workspace_features')->where('workspace_id', $wsId)->delete();
+                DB::table('core_workspaces')->where('id', $wsId)->delete();
+            }
+            if ($planId) DB::table('core_plans')->where('id', $planId)->delete();
+        }
+    }
+}

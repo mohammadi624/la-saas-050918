@@ -1,0 +1,1329 @@
+<?php
+
+namespace Saas\PlatformConfig;
+
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\ServiceProvider;
+use Saas\PlatformConfig\Adapters\PlatformSettingsAdapter;
+use Saas\PlatformConfig\Services\BillingCalculatorService;
+use Saas\PlatformConfig\Services\RegistrationPolicyService;
+use Saas\PlatformConfig\Services\SettingsService;
+use Sazeh\Core\Contracts\PlatformSettingsContract;
+
+class PlatformConfigServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->mergeConfigFrom(__DIR__ . '/../config/platform-config.php', 'platform-config');
+
+        $this->app->singleton(SettingsService::class);
+        $this->app->singleton(RegistrationPolicyService::class);
+        $this->app->singleton(BillingCalculatorService::class);
+
+        // گام ۱: پیاده‌سازی قرارداد هسته در ماژول تنظیمات (Dependency Inversion)
+        if (interface_exists(PlatformSettingsContract::class)) {
+            $this->app->singleton(PlatformSettingsContract::class, PlatformSettingsAdapter::class);
+        }
+
+        // هسته پایلوت: ثبت خودکار سرویس کیف پول/معرف و تعیین‌کننده حالت بهره‌برداری
+        if (interface_exists(\Sazeh\Core\Contracts\WalletReferralContract::class)
+            && class_exists(\Sazeh\Core\Services\WalletReferralService::class)) {
+            $this->app->singleton(
+                \Sazeh\Core\Contracts\WalletReferralContract::class,
+                \Sazeh\Core\Services\WalletReferralService::class
+            );
+        }
+        if (class_exists(\Sazeh\Core\Support\OperatingModeResolver::class)) {
+            $this->app->singleton(\Sazeh\Core\Support\OperatingModeResolver::class);
+        }
+
+        if (file_exists(base_path('app/Modules/PublicCustomer/Services/PublicCustomerService.php'))
+            && !class_exists(\App\Modules\PublicCustomer\Services\PublicCustomerService::class)) {
+            require_once base_path('app/Modules/PublicCustomer/Services/PublicCustomerService.php');
+        }
+        if (class_exists(\App\Modules\PublicCustomer\Services\PublicCustomerService::class)) {
+            $this->app->singleton(\App\Modules\PublicCustomer\Services\PublicCustomerService::class);
+        }
+
+        if (file_exists(base_path('app/Modules/Media/Services/MediaService.php'))
+            && !class_exists(\App\Modules\Media\Services\MediaService::class)) {
+            require_once base_path('app/Modules/Media/Services/MediaService.php');
+        }
+        if (class_exists(\App\Modules\Media\Services\MediaService::class)) {
+            $this->app->singleton(\App\Modules\Media\Services\MediaService::class);
+        }
+
+        $this->appendPilotModulesConfig();
+    }
+
+    public function boot(): void
+    {
+        $this->ensurePilotCoreConfigGroups();
+        $this->loadMigrationsFrom(__DIR__ . '/../database/migrations');
+        $this->loadRoutesFrom(__DIR__ . '/../routes/admin.php');
+        $this->loadViewsFrom(__DIR__ . '/../resources/views', 'platform-config');
+        $moduleViews = base_path('app/Modules/platform-settings/resources/views');
+        if (is_dir($moduleViews)) {
+            try {
+                $viewFactory = $this->app->make('view');
+                if (method_exists($viewFactory, 'prependNamespace')) {
+                    $viewFactory->prependNamespace('platform-config', $moduleViews);
+                }
+            } catch (\Throwable) {
+            }
+        }
+        $this->ensureReferralRegistrationPolicy();
+        $this->bootContactModule();
+        $this->bootAuthModule();
+        $this->bootPublicCustomerModule();
+        $this->bootWalletModule();
+        $this->bootBackupModule();
+        $this->bootMediaModule();
+        $this->syncPilotModuleMenusToCoreMenuItems();
+
+        if ($this->app->runningInConsole()) {
+            $this->publishes([
+                __DIR__ . '/../config/platform-config.php' => config_path('platform-config.php'),
+            ], 'platform-config-config');
+
+            $this->publishes([
+                __DIR__ . '/../database/migrations' => database_path('migrations'),
+            ], 'platform-config-migrations');
+
+            $this->publishes([
+                __DIR__ . '/../resources/views' => resource_path('views/vendor/platform-config'),
+            ], 'platform-config-views');
+        }
+
+        $this->syncSazehAuthConfig();
+    }
+
+    private function bootAuthModule(): void
+    {
+        $bridgeFile = base_path('app/Modules/Auth/Support/SazehAuthBridge.php');
+        if (file_exists($bridgeFile) && !class_exists(\App\Modules\Auth\Support\SazehAuthBridge::class)) {
+            require_once $bridgeFile;
+        }
+
+        $captchaControllerFile = base_path('app/Modules/Auth/Http/Controllers/CaptchaController.php');
+        if (file_exists($captchaControllerFile) && !class_exists(\App\Modules\Auth\Http\Controllers\CaptchaController::class)) {
+            require_once $captchaControllerFile;
+        }
+
+        $captchaMiddlewareFile = base_path('app/Modules/Auth/Http/Middleware/VerifyLoginCaptcha.php');
+        if (file_exists($captchaMiddlewareFile) && !class_exists(\App\Modules\Auth\Http\Middleware\VerifyLoginCaptcha::class)) {
+            require_once $captchaMiddlewareFile;
+        }
+
+        $csrfMiddlewareFile = base_path('app/Modules/Auth/Http/Middleware/RefreshCsrfAndHandleContext.php');
+        if (file_exists($csrfMiddlewareFile) && !class_exists(\App\Modules\Auth\Http\Middleware\RefreshCsrfAndHandleContext::class)) {
+            require_once $csrfMiddlewareFile;
+        }
+
+        $controllerFile = base_path('app/Modules/Auth/Http/Controllers/PasswordRecoveryController.php');
+        if (file_exists($controllerFile) && !class_exists(\App\Modules\Auth\Http\Controllers\PasswordRecoveryController::class)) {
+            require_once $controllerFile;
+        }
+
+        $regControllerFile = base_path('app/Modules/Auth/Http/Controllers/RegistrationVerificationController.php');
+        if (file_exists($regControllerFile) && !class_exists(\App\Modules\Auth\Http\Controllers\RegistrationVerificationController::class)) {
+            require_once $regControllerFile;
+        }
+
+        $regOtpMiddlewareFile = base_path('app/Modules/Auth/Http/Middleware/VerifyRegistrationCode.php');
+        if (file_exists($regOtpMiddlewareFile) && !class_exists(\App\Modules\Auth\Http\Middleware\VerifyRegistrationCode::class)) {
+            require_once $regOtpMiddlewareFile;
+        }
+
+        try {
+            if ($this->app->bound('router')) {
+                $router = $this->app['router'];
+                if (class_exists(\App\Modules\Auth\Http\Middleware\RefreshCsrfAndHandleContext::class) && method_exists($router, 'getMiddlewareGroups')) {
+                    $csrfMw = \App\Modules\Auth\Http\Middleware\RefreshCsrfAndHandleContext::class;
+                    $groups = $router->getMiddlewareGroups();
+                    $webGroup = $groups['web'] ?? [];
+                    if (is_array($webGroup) && !in_array($csrfMw, $webGroup, true)) {
+                        $inserted = false;
+                        $updated = [];
+                        foreach ($webGroup as $mw) {
+                            if (is_string($mw) && (str_contains($mw, 'ValidateCsrfToken') || str_contains($mw, 'VerifyCsrfToken'))) {
+                                $updated[] = $csrfMw;
+                                $inserted = true;
+                            }
+                            $updated[] = $mw;
+                        }
+                        if (!$inserted) {
+                            $updated[] = $csrfMw;
+                        }
+                        $router->middlewareGroup('web', $updated);
+                    }
+                }
+                if (class_exists(\App\Modules\Auth\Http\Middleware\VerifyLoginCaptcha::class)) {
+                    $router->pushMiddlewareToGroup(
+                        'web',
+                        \App\Modules\Auth\Http\Middleware\VerifyLoginCaptcha::class
+                    );
+                }
+                if (class_exists(\App\Modules\Auth\Http\Middleware\VerifyRegistrationCode::class)) {
+                    $router->pushMiddlewareToGroup(
+                        'web',
+                        \App\Modules\Auth\Http\Middleware\VerifyRegistrationCode::class
+                    );
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            $handler = $this->app->make(\Illuminate\Contracts\Debug\ExceptionHandler::class);
+            if (is_object($handler) && method_exists($handler, 'renderable')) {
+                $handler->renderable(function (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e, \Illuminate\Http\Request $request) {
+                    if ($e->getStatusCode() !== 419) {
+                        return null;
+                    }
+                    if ($request->expectsJson()) {
+                        return response()->json([
+                            'ok' => false,
+                            'message' => 'نشست امنیتی منقضی شده است؛ لطفاً صفحه را تازه‌سازی کنید.',
+                        ], 419);
+                    }
+                    $path = trim($request->path(), '/');
+                    if ($path === 'logout') {
+                        try {
+                            \Illuminate\Support\Facades\Auth::logout();
+                            if ($request->hasSession()) {
+                                $request->session()->invalidate();
+                                $request->session()->regenerateToken();
+                            }
+                        } catch (\Throwable) {
+                        }
+                        return redirect('/login')->with('status', 'با موفقیت خارج شدید.');
+                    }
+                    if ($path === 'context' && !\Illuminate\Support\Facades\Auth::check()) {
+                        return redirect('/login')->with('status', 'نشست شما منقضی شده است؛ لطفاً دوباره وارد شوید.');
+                    }
+                    return redirect()->back()->with('status', 'توکن امنیتی صفحه به‌روزرسانی شد؛ لطفاً مجدداً اقدام کنید.');
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        $sazehCoreViews = base_path('packages/sazeh-core/resources/views');
+        if (is_dir($sazehCoreViews)) {
+            try {
+                $viewFactory = $this->app->make('view');
+                if (method_exists($viewFactory, 'prependNamespace')) {
+                    $viewFactory->prependNamespace('sazeh', $sazehCoreViews);
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        $authViews = base_path('app/Modules/Auth/views');
+        if (is_dir($authViews)) {
+            $this->loadViewsFrom($authViews, 'sazeh-auth');
+            try {
+                $viewFactory = $this->app->make('view');
+                if (method_exists($viewFactory, 'prependNamespace')) {
+                    $viewFactory->prependNamespace('sazeh', $authViews);
+                }
+                $finder = $viewFactory->getFinder();
+                if (method_exists($finder, 'prependLocation')) {
+                    $finder->prependLocation($authViews);
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        $authRoutes = base_path('app/Modules/Auth/routes.php');
+        if (file_exists($authRoutes) && !\Illuminate\Support\Facades\Route::has('auth.password.request')) {
+            $this->loadRoutesFrom($authRoutes);
+        }
+    }
+
+    private function ensureReferralRegistrationPolicy(): void
+    {
+        if ($this->app->runningInConsole() && !$this->app->runningUnitTests()) {
+            return;
+        }
+        try {
+            if (Schema::hasTable('registration_field_policies')) {
+                $exists = \Illuminate\Support\Facades\DB::table('registration_field_policies')
+                    ->where('field_key', 'referral_code')
+                    ->exists();
+                if (!$exists) {
+                    $maxSort = (int) (\Illuminate\Support\Facades\DB::table('registration_field_policies')->max('sort_order') ?? 11);
+                    \Illuminate\Support\Facades\DB::table('registration_field_policies')->insert([
+                        'field_key' => 'referral_code',
+                        'field_label' => 'کد معرف',
+                        'state' => 'optional',
+                        'sort_order' => $maxSort + 1,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                }
+            }
+        } catch (\Throwable) {
+        }
+    }
+
+    private function bootPublicCustomerModule(): void
+    {
+        foreach ([
+            'app/Modules/PublicCustomer/Services/PublicCustomerService.php' => \App\Modules\PublicCustomer\Services\PublicCustomerService::class,
+            'app/Modules/PublicCustomer/Http/Middleware/EnsurePublicCustomer.php' => \App\Modules\PublicCustomer\Http\Middleware\EnsurePublicCustomer::class,
+            'app/Modules/PublicCustomer/Http/Middleware/RedirectPureCustomerToPortal.php' => \App\Modules\PublicCustomer\Http\Middleware\RedirectPureCustomerToPortal::class,
+            'app/Modules/PublicCustomer/Http/Controllers/CustomerAuthController.php' => \App\Modules\PublicCustomer\Http\Controllers\CustomerAuthController::class,
+            'app/Modules/PublicCustomer/Http/Controllers/CustomerPortalController.php' => \App\Modules\PublicCustomer\Http\Controllers\CustomerPortalController::class,
+            'app/Modules/PublicCustomer/Http/Controllers/AdminPublicCustomerController.php' => \App\Modules\PublicCustomer\Http\Controllers\AdminPublicCustomerController::class,
+        ] as $rel => $cls) {
+            $file = base_path($rel);
+            if (file_exists($file) && !class_exists($cls)) {
+                require_once $file;
+            }
+        }
+
+        if (class_exists(\App\Modules\PublicCustomer\Services\PublicCustomerService::class)
+            && !$this->app->bound(\App\Modules\PublicCustomer\Services\PublicCustomerService::class)) {
+            $this->app->singleton(\App\Modules\PublicCustomer\Services\PublicCustomerService::class);
+        }
+
+        try {
+            if ($this->app->bound('router') && class_exists(\App\Modules\PublicCustomer\Http\Middleware\EnsurePublicCustomer::class)) {
+                $this->app['router']->aliasMiddleware(
+                    'sazeh.public_customer',
+                    \App\Modules\PublicCustomer\Http\Middleware\EnsurePublicCustomer::class
+                );
+            }
+        } catch (\Throwable) {
+        }
+
+        $customerViews = base_path('app/Modules/PublicCustomer/views');
+        if (is_dir($customerViews)) {
+            $this->loadViewsFrom($customerViews, 'public-customer');
+        }
+
+        $customerRoutes = base_path('app/Modules/PublicCustomer/routes.php');
+        if (file_exists($customerRoutes) && !\Illuminate\Support\Facades\Route::has('customer.dashboard')) {
+            $this->loadRoutesFrom($customerRoutes);
+        }
+    }
+
+    private function bootBackupModule(): void
+    {
+        foreach ([
+            'app/Modules/Backup/Services/BackupService.php' => \App\Modules\Backup\Services\BackupService::class,
+            'app/Modules/Backup/Console/SazehBackupCommand.php' => \App\Modules\Backup\Console\SazehBackupCommand::class,
+            'app/Modules/Backup/Http/Controllers/BackupController.php' => \App\Modules\Backup\Http\Controllers\BackupController::class,
+            'app/Modules/Backup/Http/Controllers/AdminBackupController.php' => \App\Modules\Backup\Http\Controllers\AdminBackupController::class,
+        ] as $rel => $cls) {
+            $file = base_path($rel);
+            if (file_exists($file) && !class_exists($cls)) {
+                require_once $file;
+            }
+        }
+
+        if (class_exists(\App\Modules\Backup\Services\BackupService::class) && !$this->app->bound(\App\Modules\Backup\Services\BackupService::class)) {
+            $this->app->singleton(\App\Modules\Backup\Services\BackupService::class);
+        }
+
+        $backupViews = base_path('app/Modules/Backup/views');
+        if (is_dir($backupViews)) {
+            $this->loadViewsFrom($backupViews, 'backup');
+        }
+
+        $backupRoutes = base_path('app/Modules/Backup/routes.php');
+        if (file_exists($backupRoutes) && !\Illuminate\Support\Facades\Route::has('sazeh.backup.index')) {
+            $this->loadRoutesFrom($backupRoutes);
+        }
+
+        if ($this->app->runningInConsole() && class_exists(\App\Modules\Backup\Console\SazehBackupCommand::class)) {
+            $this->commands([\App\Modules\Backup\Console\SazehBackupCommand::class]);
+        }
+    }
+
+    private function bootMediaModule(): void
+    {
+        foreach ([
+            'app/Modules/Media/Services/MediaService.php' => \App\Modules\Media\Services\MediaService::class,
+            'app/Modules/Media/Jobs/ProcessMediaUploadJob.php' => \App\Modules\Media\Jobs\ProcessMediaUploadJob::class,
+            'app/Modules/Backup/Jobs/RunScheduledBackupJob.php' => \App\Modules\Backup\Jobs\RunScheduledBackupJob::class,
+            'app/Modules/Media/Console/SazehVerifyCommand.php' => \App\Modules\Media\Console\SazehVerifyCommand::class,
+            'app/Modules/Media/Http/Controllers/MediaController.php' => \App\Modules\Media\Http\Controllers\MediaController::class,
+            'app/Modules/Media/Http/Controllers/AdminMediaController.php' => \App\Modules\Media\Http\Controllers\AdminMediaController::class,
+        ] as $rel => $cls) {
+            $file = base_path($rel);
+            if (file_exists($file) && !class_exists($cls)) {
+                require_once $file;
+            }
+        }
+
+        if (class_exists(\App\Modules\Media\Services\MediaService::class) && !$this->app->bound(\App\Modules\Media\Services\MediaService::class)) {
+            $this->app->singleton(\App\Modules\Media\Services\MediaService::class);
+        }
+
+        $mediaViews = base_path('app/Modules/Media/views');
+        if (is_dir($mediaViews)) {
+            $this->loadViewsFrom($mediaViews, 'media');
+        }
+
+        $mediaRoutes = base_path('app/Modules/Media/routes.php');
+        if (file_exists($mediaRoutes) && !\Illuminate\Support\Facades\Route::has('sazeh.media.index')) {
+            $this->loadRoutesFrom($mediaRoutes);
+        }
+
+        if ($this->app->runningInConsole() && class_exists(\App\Modules\Media\Console\SazehVerifyCommand::class)) {
+            $this->commands([\App\Modules\Media\Console\SazehVerifyCommand::class]);
+        }
+
+        // همگام‌سازی خودکار فیلد «سهمیه فضای ذخیره‌سازی پایه (storage_mb)» هنگام ذخیره یا ویرایش پنل
+        if (class_exists(\App\Modules\Panels\Models\Panel::class)) {
+            \App\Modules\Panels\Models\Panel::saved(function ($panelModel): void {
+                try {
+                    $req = request();
+                    if (!$req || (!$req->has('storage_mb') && !$req->has('storage_unlimited'))) {
+                        return;
+                    }
+
+                    if (class_exists(\App\Modules\Media\Services\MediaService::class)) {
+                        app(\App\Modules\Media\Services\MediaService::class)->ensureSchema();
+                    }
+
+                    $isUnlimited = $req->boolean('storage_unlimited');
+                    $rawMb = trim((string) $req->input('storage_mb', ''));
+                    $storageMb = $isUnlimited ? 0 : ($rawMb === '' ? null : max(0, (int) $rawMb));
+
+                    $now = now();
+                    if (Schema::hasTable('panel_definitions') && Schema::hasColumn('panel_definitions', 'storage_mb')) {
+                        \Illuminate\Support\Facades\DB::table('panel_definitions')
+                            ->where('id', $panelModel->getKey())
+                            ->update([
+                                'storage_mb' => $storageMb,
+                                'updated_at' => $now,
+                            ]);
+                    }
+
+                    $corePlanId = !empty($panelModel->core_plan_id) ? (int) $panelModel->core_plan_id : null;
+                    if (Schema::hasTable('core_plans') && Schema::hasColumn('core_plans', 'storage_mb')) {
+                        $planQ = \Illuminate\Support\Facades\DB::table('core_plans');
+                        if ($corePlanId) {
+                            $planQ->where('id', $corePlanId);
+                        } else {
+                            $planQ->where('code', (string) ($panelModel->code ?? ''));
+                        }
+                        $planQ->update(['storage_mb' => $storageMb, 'updated_at' => $now]);
+                    }
+
+                    if (Schema::hasTable('ps_plans') && Schema::hasColumn('ps_plans', 'storage_mb')) {
+                        \Illuminate\Support\Facades\DB::table('ps_plans')
+                            ->where('code', (string) ($panelModel->code ?? ''))
+                            ->update(['storage_mb' => $storageMb, 'updated_at' => $now]);
+                    }
+
+                    // به‌روزرسانی سهمیه فضاهای کاری متصل به این پلن (در صورتی که سهمیه دستی جداگانه نداشته باشند)
+                    if ($corePlanId && $storageMb !== null && Schema::hasTable('core_workspaces') && Schema::hasTable('core_workspace_features')) {
+                        $workspaces = \Illuminate\Support\Facades\DB::table('core_workspaces')
+                            ->where('plan_id', $corePlanId)
+                            ->get(['id', 'settings']);
+                        foreach ($workspaces as $ws) {
+                            $wsSet = !empty($ws->settings) ? json_decode((string) $ws->settings, true) : [];
+                            if (is_array($wsSet) && !empty($wsSet['storage_quota_manual'])) {
+                                continue;
+                            }
+                            $extraMb = 0;
+                            if ($storageMb > 0 && Schema::hasTable('panel_orders')) {
+                                $lastOrd = \Illuminate\Support\Facades\DB::table('panel_orders')
+                                    ->where('workspace_id', $ws->id)
+                                    ->where('status', 'paid')
+                                    ->orderByDesc('id')
+                                    ->first(['meta', 'selected_addons']);
+                                if ($lastOrd) {
+                                    $meta = !empty($lastOrd->meta) ? json_decode((string) $lastOrd->meta, true) : [];
+                                    $addons = $meta['selected_addons'] ?? ($meta['addons'] ?? []);
+                                    if (is_array($addons) && class_exists(\App\Modules\Media\Services\MediaService::class)) {
+                                        foreach ($addons as $ad) {
+                                            if (is_array($ad) && ($ad['key'] ?? '') === 'extra-storage') {
+                                                $extraMb += \App\Modules\Media\Services\MediaService::parseExtraStorageAddonMb($ad);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            $effectiveMb = $storageMb === 0 ? 0 : ($storageMb + $extraMb);
+                            \Illuminate\Support\Facades\DB::table('core_workspace_features')->updateOrInsert(
+                                ['workspace_id' => $ws->id, 'feature' => 'storage_mb'],
+                                [
+                                    'enabled' => 1,
+                                    'limit_value' => $effectiveMb,
+                                    'is_unlimited' => $effectiveMb === 0 ? 1 : 0,
+                                ]
+                            );
+                        }
+                    }
+                } catch (\Throwable) {
+                }
+            });
+        }
+    }
+
+    private function bootWalletModule(): void
+    {
+        $walletViews = base_path('app/Modules/Wallet/views');
+        if (is_dir($walletViews)) {
+            $this->loadViewsFrom($walletViews, 'wallet');
+        }
+
+        foreach ([
+            'app/Modules/Wallet/Http/Controllers/WalletController.php' => \App\Modules\Wallet\Http\Controllers\WalletController::class,
+            'app/Modules/Wallet/Http/Controllers/AdminWalletReportController.php' => \App\Modules\Wallet\Http\Controllers\AdminWalletReportController::class,
+        ] as $rel => $cls) {
+            $file = base_path($rel);
+            if (file_exists($file) && !class_exists($cls)) {
+                require_once $file;
+            }
+        }
+
+        $walletRoutes = base_path('app/Modules/Wallet/routes.php');
+        if (file_exists($walletRoutes) && !\Illuminate\Support\Facades\Route::has('sazeh.wallet.index')) {
+            $this->loadRoutesFrom($walletRoutes);
+        }
+    }
+
+    private function pilotModuleMap(): array
+    {
+        return [
+            'contact' => [
+                'file' => 'app/Modules/Contact/ContactModule.php',
+                'class' => \App\Modules\Contact\ContactModule::class,
+            ],
+            'public-customer' => [
+                'file' => 'app/Modules/PublicCustomer/PublicCustomerModule.php',
+                'class' => \App\Modules\PublicCustomer\PublicCustomerModule::class,
+            ],
+            'wallet' => [
+                'file' => 'app/Modules/Wallet/WalletModule.php',
+                'class' => \App\Modules\Wallet\WalletModule::class,
+            ],
+            'backup' => [
+                'file' => 'app/Modules/Backup/BackupModule.php',
+                'class' => \App\Modules\Backup\BackupModule::class,
+            ],
+            'media' => [
+                'file' => 'app/Modules/Media/MediaModule.php',
+                'class' => \App\Modules\Media\MediaModule::class,
+            ],
+        ];
+    }
+
+    private function appendPilotModulesConfig(): void
+    {
+        $modules = config('sazeh.modules', []);
+        $changed = false;
+
+        foreach ($this->pilotModuleMap() as $info) {
+            $file = base_path($info['file']);
+            $cls = $info['class'];
+            if (file_exists($file) && !class_exists($cls)) {
+                require_once $file;
+            }
+            if (class_exists($cls) && is_array($modules) && !in_array($cls, $modules, true)) {
+                $modules[] = $cls;
+                $changed = true;
+            }
+        }
+
+        if ($changed) {
+            config(['sazeh.modules' => $modules]);
+        }
+    }
+
+    private function bootContactModule(): void
+    {
+        $this->appendPilotModulesConfig();
+
+        $contactViews = base_path('app/Modules/Contact/views');
+        if (is_dir($contactViews)) {
+            $this->loadViewsFrom($contactViews, 'contact');
+        }
+
+        $contactRoutes = base_path('app/Modules/Contact/routes.php');
+        if (file_exists($contactRoutes) && !\Illuminate\Support\Facades\Route::has('contact.platform.manage')) {
+            $this->loadRoutesFrom($contactRoutes);
+        }
+
+        foreach ($this->pilotModuleMap() as $key => $info) {
+            if (class_exists($info['class'])) {
+                $this->registerModuleInSazehRegistry($info['class'], $key);
+            }
+        }
+    }
+
+    private function registerModuleInSazehRegistry(string $moduleClass, string $moduleKey): void
+    {
+        if (!class_exists($moduleClass)) {
+            return;
+        }
+
+        $moduleObj = new $moduleClass();
+
+        $candidates = [
+            'Sazeh\\Core\\Modules\\ModuleRegistry',
+            'Sazeh\\Core\\Modules\\ModuleManager',
+            'Sazeh\\Core\\Support\\ModuleRegistry',
+            'Sazeh\\Core\\ModuleRegistry',
+            'Sazeh\\Core\\ModuleManager',
+        ];
+
+        foreach ($this->app->getBindings() as $abstract => $binding) {
+            if (is_string($abstract) && str_starts_with($abstract, 'Sazeh\\Core\\') && !in_array($abstract, $candidates, true)) {
+                $candidates[] = $abstract;
+            }
+        }
+
+        foreach ($candidates as $abstract) {
+            if (!$this->app->bound($abstract)) {
+                continue;
+            }
+
+            try {
+                $instance = $this->app->make($abstract);
+                if (!is_object($instance)) {
+                    continue;
+                }
+
+                $looksLikeRegistry = method_exists($instance, 'all')
+                    || method_exists($instance, 'pages')
+                    || method_exists($instance, 'modules')
+                    || str_contains(strtolower(get_class($instance)), 'module');
+
+                if (!$looksLikeRegistry) {
+                    continue;
+                }
+
+                $already = false;
+                foreach (['all', 'modules'] as $getter) {
+                    if (method_exists($instance, $getter)) {
+                        $items = $instance->{$getter}();
+                        if (is_iterable($items)) {
+                            foreach ($items as $mod) {
+                                if (is_object($mod) && method_exists($mod, 'key') && $mod->key() === $moduleKey) {
+                                    $already = true;
+                                    break 2;
+                                }
+                            }
+                        }
+                    }
+                }
+                if ($already) {
+                    continue;
+                }
+
+                $registered = false;
+                foreach (['register', 'add', 'push', 'registerModule', 'addModule'] as $method) {
+                    if (method_exists($instance, $method)) {
+                        try {
+                            $instance->{$method}($moduleObj);
+                            $registered = true;
+                            break;
+                        } catch (\Throwable) {
+                            try {
+                                $instance->{$method}($moduleClass);
+                                $registered = true;
+                                break;
+                            } catch (\Throwable) {
+                            }
+                        }
+                    }
+                }
+
+                if (!$registered) {
+                    $ref = new \ReflectionObject($instance);
+                    foreach (['modules', 'items', 'registered'] as $propName) {
+                        if ($ref->hasProperty($propName)) {
+                            $prop = $ref->getProperty($propName);
+                            $prop->setAccessible(true);
+                            $val = $prop->getValue($instance);
+                            if (is_array($val)) {
+                                $val[$moduleKey] = $moduleObj;
+                                $prop->setValue($instance, $val);
+                                $registered = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+            } catch (\Throwable) {
+            }
+        }
+    }
+
+    private function syncPilotModuleMenusToCoreMenuItems(): void
+    {
+        static $syncedInRequest = false;
+        if ($syncedInRequest || ($this->app->runningInConsole() && !$this->app->runningUnitTests())) {
+            return;
+        }
+        $syncedInRequest = true;
+
+        try {
+            if (!Schema::hasTable('core_menu_items')) {
+                return;
+            }
+
+            $now = now();
+
+            // پاکسازی خودکار آیتم‌های منسوخ‌شده مثل site-settings.index پس از مهاجرت به admin.platform-config.index
+            if (!\Illuminate\Support\Facades\Route::has('site-settings.index')
+                && \Illuminate\Support\Facades\Route::has('admin.platform-config.index')) {
+                $obsoleteItems = \Illuminate\Support\Facades\DB::table('core_menu_items')
+                    ->where('route', 'site-settings.index')
+                    ->whereNull('deleted_at')
+                    ->get(['id', 'parent_id']);
+
+                if ($obsoleteItems->isNotEmpty()) {
+                    $obsoleteIds = $obsoleteItems->pluck('id')->all();
+                    foreach ($obsoleteItems as $obs) {
+                        \Illuminate\Support\Facades\DB::table('core_menu_items')
+                            ->where('parent_id', $obs->id)
+                            ->whereNull('deleted_at')
+                            ->update([
+                                'parent_id' => $obs->parent_id,
+                                'updated_at' => $now,
+                            ]);
+                    }
+                    \Illuminate\Support\Facades\DB::table('core_menu_items')
+                        ->whereIn('id', $obsoleteIds)
+                        ->update([
+                            'is_active' => 0,
+                            'deleted_at' => $now,
+                            'updated_at' => $now,
+                        ]);
+                    if (Schema::hasTable('core_menu_item_role')) {
+                        \Illuminate\Support\Facades\DB::table('core_menu_item_role')
+                            ->whereIn('menu_item_id', $obsoleteIds)
+                            ->delete();
+                    }
+                }
+
+                if (Schema::hasTable('core_permissions') && Schema::hasColumn('core_permissions', 'orphaned_at')) {
+                    \Illuminate\Support\Facades\DB::table('core_permissions')
+                        ->where('module', 'site-settings')
+                        ->whereNull('orphaned_at')
+                        ->update([
+                            'orphaned_at' => $now,
+                            'updated_at' => $now,
+                        ]);
+                }
+            }
+
+            $existingKeys = \Illuminate\Support\Facades\DB::table('core_menu_items')
+                ->whereNotNull('key')
+                ->pluck('key')
+                ->all();
+            $existingSet = array_flip(array_map('strval', $existingKeys));
+
+            $defaults = [
+                [
+                    'panel' => 'platform', 'key' => 'p.wallet', 'title' => 'کیف پول و معرف',
+                    'icon' => 'card', 'route' => 'sazeh.wallet.index', 'permission' => null, 'sort' => 70, 'module' => 'wallet',
+                ],
+                [
+                    'panel' => 'platform', 'key' => 'p.wallet-reports', 'title' => 'گزارش معرف و تسویه',
+                    'icon' => 'chart', 'route' => 'admin.wallet-reports.index', 'permission' => 'platform-config.view', 'sort' => 71, 'module' => 'wallet',
+                ],
+                [
+                    'panel' => 'platform', 'key' => 'p.backup', 'title' => 'پشتیبان‌گیری اطلاعات من',
+                    'icon' => 'folder', 'route' => 'sazeh.backup.index', 'permission' => null, 'sort' => 72, 'module' => 'backup',
+                ],
+                [
+                    'panel' => 'platform', 'key' => 'p.admin-backups', 'title' => 'پشتیبان‌گیری کامل سایت',
+                    'icon' => 'box', 'route' => 'admin.backups.index', 'permission' => 'platform-config.view', 'sort' => 73, 'module' => 'backup',
+                ],
+                [
+                    'panel' => 'platform', 'key' => 'p.public-customers', 'title' => 'مشتریان عمومی',
+                    'icon' => 'users', 'route' => 'admin.public-customers.index', 'permission' => 'platform-config.view', 'sort' => 74, 'module' => 'public-customer',
+                ],
+                [
+                    'panel' => 'workspace', 'key' => 'w.wallet', 'title' => 'کیف پول و معرف',
+                    'icon' => 'card', 'route' => 'sazeh.wallet.index', 'permission' => null, 'sort' => 75, 'module' => 'wallet',
+                ],
+                [
+                    'panel' => 'workspace', 'key' => 'w.backup', 'title' => 'پشتیبان‌گیری اطلاعات من',
+                    'icon' => 'folder', 'route' => 'sazeh.backup.index', 'permission' => null, 'sort' => 76, 'module' => 'backup',
+                ],
+                [
+                    'panel' => 'platform', 'key' => 'p.media', 'title' => 'مدیریت فایل و رسانه',
+                    'icon' => 'folder', 'route' => 'sazeh.media.index', 'permission' => null, 'sort' => 75, 'module' => 'media',
+                ],
+                [
+                    'panel' => 'platform', 'key' => 'p.admin-media', 'title' => 'مدیریت فایل‌ها، سهمیه و صف',
+                    'icon' => 'box', 'route' => 'admin.media.index', 'permission' => 'platform-config.view', 'sort' => 76, 'module' => 'media',
+                ],
+                [
+                    'panel' => 'workspace', 'key' => 'w.media', 'title' => 'مدیریت فایل و رسانه',
+                    'icon' => 'folder', 'route' => 'sazeh.media.index', 'permission' => null, 'sort' => 77, 'module' => 'media',
+                ],
+            ];
+
+            foreach ($defaults as $row) {
+                if (isset($existingSet[$row['key']])) {
+                    continue;
+                }
+                \Illuminate\Support\Facades\DB::table('core_menu_items')->insert([
+                    'panel' => $row['panel'],
+                    'key' => $row['key'],
+                    'parent_id' => null,
+                    'title' => $row['title'],
+                    'icon' => $row['icon'],
+                    'type' => 'page',
+                    'route' => $row['route'],
+                    'url' => null,
+                    'html_page_id' => null,
+                    'permission' => $row['permission'],
+                    'new_tab' => 0,
+                    'is_active' => 1,
+                    'is_system' => 0,
+                    'sort' => $row['sort'],
+                    'module' => $row['module'],
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                    'deleted_at' => null,
+                ]);
+            }
+        } catch (\Throwable) {
+        }
+    }
+
+    private function ensurePilotCoreConfigGroups(): void
+    {
+        $groups = config('platform-config.groups', []);
+        if (!isset($groups['operating_mode'])) {
+            $groups['operating_mode'] = [
+                'label' => '۱۳. حالت بهره‌برداری پلتفرم',
+                'description' => 'تعیین حالت تک‌نفره، مجموعه‌ای، SaaS یا مارکت‌پلیس و تفکیک مشتریان عمومی',
+                'fields' => [
+                    'tenancy_mode' => [
+                        'label' => 'حالت بهره‌برداری هسته (Operating Mode)',
+                        'type' => 'select',
+                        'default' => 'saas_multi_tenant',
+                        'options' => [
+                            'single_owner' => 'تک‌نفره (بدون فروش پنل)',
+                            'single_team' => 'تک‌مجموعه و تیم (۱ فضا + کاربران)',
+                            'saas_multi_tenant' => 'پلتفرم SaaS (خریدار پنل + کاربرانشان)',
+                            'marketplace' => 'مارکت‌پلیس / تجمیع‌کننده (دیجی‌کالا / ترب)',
+                        ],
+                    ],
+                    'active_home_module' => [
+                        'label' => 'ارائه‌دهنده صفحه اصلی (/)',
+                        'type' => 'select',
+                        'default' => 'auto_discovered_plugin',
+                        'options' => [
+                            'auto_discovered_plugin' => 'خودکار بر اساس افزونه دامنه فعال',
+                            'core_landing' => 'صفحه معرفی پیش‌فرض پلتفرم',
+                            'panels_storefront' => 'ویترین معرفی و خرید پنل‌ها',
+                        ],
+                    ],
+                    'panels_enabled' => ['label' => 'فعال‌بودن فروش پنل اشتراک (Panels)', 'type' => 'boolean', 'default' => true],
+                    'allow_public_customers' => ['label' => 'ثبت‌نام مشتری عمومی با موبایل بدون نیاز به پنل', 'type' => 'boolean', 'default' => true],
+                    'default_registration_account_type' => [
+                        'label' => 'نوع حساب پیش‌فرض در ثبت‌نام عمومی (/register)',
+                        'type' => 'select',
+                        'default' => 'ask_user',
+                        'options' => [
+                            'ask_user' => 'انتخاب توسط کاربر (مشتری عمومی یا صاحب پنل SaaS)',
+                            'public_customer' => 'ثبت‌نام مستقیم به‌عنوان مشتری/خریدار عمومی (بدون پنل)',
+                            'workspace_owner' => 'ثبت‌نام مستقیم به‌عنوان مالک پنل کسب‌وکار (SaaS)',
+                        ],
+                    ],
+                    'marketplace_commission_percent' => ['label' => 'کمیسیون پیش‌فرض مارکت‌پلیس (٪)', 'type' => 'number', 'default' => 8],
+                ],
+            ];
+        }
+        if (isset($groups['operating_mode']['fields']) && is_array($groups['operating_mode']['fields'])
+            && !isset($groups['operating_mode']['fields']['default_registration_account_type'])) {
+            $groups['operating_mode']['fields']['default_registration_account_type'] = [
+                'label' => 'نوع حساب پیش‌فرض در ثبت‌نام عمومی (/register)',
+                'type' => 'select',
+                'default' => 'ask_user',
+                'options' => [
+                    'ask_user' => 'انتخاب توسط کاربر (مشتری عمومی یا صاحب پنل SaaS)',
+                    'public_customer' => 'ثبت‌نام مستقیم به‌عنوان مشتری/خریدار عمومی (بدون پنل)',
+                    'workspace_owner' => 'ثبت‌نام مستقیم به‌عنوان مالک پنل کسب‌وکار (SaaS)',
+                ],
+            ];
+        }
+        if (!isset($groups['media_queue'])) {
+            $groups['media_queue'] = [
+                'label' => '۱۵. رسانه، سهمیه فضا و صف پردازش (Queue)',
+                'description' => 'تنظیم سهمیه پیش‌فرض آپلود هر فضای کاری، فرمت‌های مجاز، ساخت خودکار بندانگشتی و پردازش پس‌زمینه',
+                'fields' => [
+                    'media_default_quota_mb' => [
+                        'label' => 'سهمیه پیش‌فرض فضای ذخیره‌سازی هر فضای کاری (مگابایت)',
+                        'type' => 'number',
+                        'default' => 250,
+                        'description' => 'مقدار ۰ به معنای نامحدود است. امکان تغییر سهمیه تک‌تک فضاها در /admin/media نیز وجود دارد.',
+                        'validation' => ['nullable', 'integer', 'min:0', 'max:1048576'],
+                    ],
+                    'media_max_file_size_mb' => [
+                        'label' => 'حداکثر حجم هر فایل در هر آپلود (مگابایت)',
+                        'type' => 'number',
+                        'default' => 10,
+                        'validation' => ['nullable', 'integer', 'min:1', 'max:512'],
+                    ],
+                    'media_allowed_extensions' => [
+                        'label' => 'پسوندهای مجاز آپلود (جداشده با ویرگول)',
+                        'type' => 'text',
+                        'default' => 'jpg,jpeg,png,webp,gif,svg,pdf,docx,xlsx,zip',
+                    ],
+                    'media_image_max_width' => [
+                        'label' => 'حداکثر عرض مرجع تصاویر (پیکسل)',
+                        'type' => 'number',
+                        'default' => 1920,
+                    ],
+                    'media_generate_thumbnails' => [
+                        'label' => 'تولید خودکار تصویر بندانگشتی (Thumbnail)',
+                        'type' => 'boolean',
+                        'default' => true,
+                    ],
+                    'queue_enabled_for_media' => [
+                        'label' => 'استفاده از Laravel Queue برای پردازش فایل‌ها',
+                        'type' => 'boolean',
+                        'default' => true,
+                    ],
+                ],
+            ];
+        }
+        if (!isset($groups['wallet_referral'])) {
+            $groups['wallet_referral'] = [
+                'label' => '۱۴. کیف پول، معرف و تسویه',
+                'description' => 'کیف پول عمومی، کد معرف، محاسبه پورسانت و درخواست تسویه شبا',
+                'fields' => [
+                    'wallet_enabled' => ['label' => 'فعال‌سازی کیف پول عمومی پلتفرم', 'type' => 'boolean', 'default' => true],
+                    'referral_enabled' => ['label' => 'فعال‌سازی سیستم کد معرف و پورسانت', 'type' => 'boolean', 'default' => true],
+                    'referral_commission_type' => [
+                        'label' => 'نوع پورسانت معرف',
+                        'type' => 'select',
+                        'default' => 'percent',
+                        'options' => ['percent' => 'درصدی (٪)', 'fixed' => 'مبلغ ثابت (تومان)'],
+                    ],
+                    'referral_commission_value' => ['label' => 'مقدار پورسانت معرف', 'type' => 'number', 'default' => 5],
+                    'referral_min_purchase_amount' => [
+                        'label' => 'حداقل مبلغ خرید برای تعلق پورسانت معرف (تومان)',
+                        'type' => 'number',
+                        'default' => 0,
+                        'description' => 'حداقل خرید معرف: اگر مبلغ خرید کمتر از این مقدار باشد پورسانتی تعلق نمی‌گیرد (۰ = بدون محدودیت).',
+                        'validation' => ['nullable', 'integer', 'min:0'],
+                    ],
+                    'referral_scope' => [
+                        'label' => 'محدوده شمول پورسانت معرف',
+                        'type' => 'select',
+                        'default' => 'all_orders',
+                        'options' => [
+                            'first_order' => 'فقط اولین پرداخت کاربر معرفی‌شده',
+                            'all_orders' => 'تمام سفارش‌ها و خدمات',
+                            'panel_purchase_only' => 'فقط خرید/تمدید پنل',
+                        ],
+                    ],
+                    'referral_release_mode' => [
+                        'label' => 'زمان آزادسازی پورسانت در کیف پول',
+                        'type' => 'select',
+                        'default' => 'after_order_completion',
+                        'options' => [
+                            'instant_on_paid' => 'بلافاصله پس از پرداخت موفق',
+                            'after_order_completion' => 'پس از تکمیل خدمت یا تحویل سفارش',
+                        ],
+                    ],
+                    'referral_hold_days' => [
+                        'label' => 'دوره انتظار آزادسازی پورسانت معرف پس از خرید (روز)',
+                        'type' => 'number',
+                        'default' => 0,
+                        'description' => 'تعداد روزی که پورسانت پس از خرید اشتراک شخص معرفی‌شده در حالت معلق می‌ماند و سپس به‌طور خودکار به موجودی قابل برداشت اضافه می‌شود (۰ = بدون انتظار روزانه).',
+                        'validation' => ['nullable', 'integer', 'min:0', 'max:365'],
+                    ],
+                    'min_payout_amount' => ['label' => 'حداقل مبلغ درخواست تسویه (تومان)', 'type' => 'number', 'default' => 200000],
+                    'require_iban_for_payout' => ['label' => 'الزام شماره شبا ۲۴ رقمی (IR) برای تسویه', 'type' => 'boolean', 'default' => true],
+                ],
+            ];
+        }
+        if (isset($groups['maintenance']['fields']) && is_array($groups['maintenance']['fields'])) {
+            if (!isset($groups['maintenance']['fields']['backup_include_files'])) {
+                $groups['maintenance']['fields']['backup_include_files'] = [
+                    'label' => 'شامل فایل‌های آپلودشده در بکاپ ZIP',
+                    'type' => 'boolean',
+                    'default' => true,
+                ];
+            }
+            if (!isset($groups['maintenance']['fields']['backup_include_code'])) {
+                $groups['maintenance']['fields']['backup_include_code'] = [
+                    'label' => 'شامل سورس کد برنامه در بکاپ ZIP (بدون vendor و .env)',
+                    'type' => 'boolean',
+                    'default' => false,
+                ];
+            }
+        }
+        if (isset($groups['wallet_referral']['fields']) && is_array($groups['wallet_referral']['fields'])) {
+            if (!isset($groups['wallet_referral']['fields']['referral_min_purchase_amount'])) {
+                $updatedWrFields = [];
+                foreach ($groups['wallet_referral']['fields'] as $wk => $wm) {
+                    $updatedWrFields[$wk] = $wm;
+                    if ($wk === 'referral_commission_value') {
+                        $updatedWrFields['referral_min_purchase_amount'] = [
+                            'label' => 'حداقل مبلغ خرید برای تعلق پورسانت معرف (تومان)',
+                            'type' => 'number',
+                            'default' => 0,
+                            'description' => 'حداقل خرید معرف: اگر مبلغ خرید کمتر از این مقدار باشد پورسانتی تعلق نمی‌گیرد (۰ = بدون محدودیت).',
+                            'validation' => ['nullable', 'integer', 'min:0'],
+                        ];
+                    }
+                }
+                if (!isset($updatedWrFields['referral_min_purchase_amount'])) {
+                    $updatedWrFields['referral_min_purchase_amount'] = [
+                        'label' => 'حداقل مبلغ خرید برای تعلق پورسانت معرف (تومان)',
+                        'type' => 'number',
+                        'default' => 0,
+                        'description' => 'حداقل خرید معرف: اگر مبلغ خرید کمتر از این مقدار باشد پورسانتی تعلق نمی‌گیرد (۰ = بدون محدودیت).',
+                        'validation' => ['nullable', 'integer', 'min:0'],
+                    ];
+                }
+                $groups['wallet_referral']['fields'] = $updatedWrFields;
+            }
+            if (!isset($groups['wallet_referral']['fields']['referral_hold_days'])) {
+                $updatedHoldFields = [];
+                foreach ($groups['wallet_referral']['fields'] as $wk => $wm) {
+                    $updatedHoldFields[$wk] = $wm;
+                    if ($wk === 'referral_release_mode') {
+                        $updatedHoldFields['referral_hold_days'] = [
+                            'label' => 'دوره انتظار آزادسازی پورسانت معرف پس از خرید (روز)',
+                            'type' => 'number',
+                            'default' => 0,
+                            'description' => 'تعداد روزی که پورسانت پس از خرید اشتراک شخص معرفی‌شده در حالت معلق می‌ماند و سپس به‌طور خودکار به موجودی قابل برداشت اضافه می‌شود (۰ = بدون انتظار روزانه).',
+                            'validation' => ['nullable', 'integer', 'min:0', 'max:365'],
+                        ];
+                    }
+                }
+                if (!isset($updatedHoldFields['referral_hold_days'])) {
+                    $updatedHoldFields['referral_hold_days'] = [
+                        'label' => 'دوره انتظار آزادسازی پورسانت معرف پس از خرید (روز)',
+                        'type' => 'number',
+                        'default' => 0,
+                        'description' => 'تعداد روزی که پورسانت پس از خرید اشتراک شخص معرفی‌شده در حالت معلق می‌ماند و سپس به‌طور خودکار به موجودی قابل برداشت اضافه می‌شود (۰ = بدون انتظار روزانه).',
+                        'validation' => ['nullable', 'integer', 'min:0', 'max:365'],
+                    ];
+                }
+                $groups['wallet_referral']['fields'] = $updatedHoldFields;
+            }
+        }
+        $loginCustomizationFields = [
+            'captcha_enabled' => [
+                'label' => 'کد امنیتی (CAPTCHA) در زمان ورود و بازیابی',
+                'type' => 'boolean',
+                'default' => true,
+            ],
+            'login_site_title' => [
+                'label' => 'عنوان سایت در صفحه ورود',
+                'type' => 'text',
+                'default' => 'پلتفرم جامع SaaS',
+                'description' => 'عنوان نمایش‌داده‌شده کنار آرم سایت در صفحه /login و صفحه قوانین.',
+            ],
+            'login_logo_url' => [
+                'label' => 'آرم یا لوگوی سایت (صفحه ورود)',
+                'type' => 'image',
+                'default' => '',
+                'description' => 'آپلود تصویر لوگو یا درج آدرس؛ در صورت خالی بودن لوگوی سپر نمایش داده می‌شود.',
+            ],
+            'login_show_left_panel' => [
+                'label' => 'نمایش تصویر و پنل معرفی سمت چپ',
+                'type' => 'boolean',
+                'default' => true,
+                'description' => 'با غیرفعال کردن، پنل سمت چپ مخفی و فرم ورود تک‌ستونه می‌شود.',
+            ],
+            'login_left_image_url' => [
+                'label' => 'تصویر پنل سمت چپ (اختیاری)',
+                'type' => 'image',
+                'default' => '',
+                'description' => 'تصویر پس‌زمینه اختصاصی برای ستون سمت چپ صفحه ورود.',
+            ],
+            'login_right_visual' => [
+                'label' => 'تصویر سمت راست (بالای فرم ورود)',
+                'type' => 'select',
+                'default' => 'none',
+                'options' => [
+                    'none' => 'بدون تصویر سمت راست (فقط فرم)',
+                    'storefront_banner' => 'تصویر ویترین فروشگاه و داشبورد',
+                    'workspace_portal' => 'تصویر پورتال مدیریت و تیم',
+                    'custom' => 'تصویر دلخواه (آپلودشده / لینک اختصاصی)',
+                ],
+            ],
+            'login_right_image_url' => [
+                'label' => 'آپلود / لینک تصویر دلخواه سمت راست',
+                'type' => 'image',
+                'default' => '',
+            ],
+            'login_color_theme' => [
+                'label' => 'رنگ‌بندی نوشته‌ها و تم صفحه ورود',
+                'type' => 'select',
+                'default' => 'cobalt',
+                'options' => [
+                    'owner' => 'هماهنگ با رنگ مالک سایت (پلتفرم)',
+                    'buyer' => 'هماهنگ با رنگ خریدار اشتراک',
+                    'user' => 'هماهنگ با رنگ بخش کاربر (اعضا)',
+                    'cobalt' => 'آبی کُبالت و سرمه‌ای با خوانایی بالا (پیشنهادی)',
+                    'emerald' => 'سبز زمردی و ذغالی روشن',
+                    'indigo' => 'نیلی سلطنتی و کنتراست بالا',
+                    'ocean' => 'اقیانوسی مدرن و خوانا',
+                ],
+            ],
+            'login_show_terms' => [
+                'label' => 'نمایش «با ورود، قوانین و شرایط فروشگاه را می‌پذیرید»',
+                'type' => 'boolean',
+                'default' => true,
+            ],
+            'login_terms_title' => [
+                'label' => 'عنوان صفحه قوانین و شرایط',
+                'type' => 'text',
+                'default' => 'قوانین و شرایط استفاده از فروشگاه و پلتفرم',
+            ],
+            'login_terms_text' => [
+                'label' => 'متن کامل قوانین و شرایط فروشگاه (قابل ویرایش)',
+                'type' => 'textarea',
+                'default' => "۱. ورود به حساب کاربری و ثبت سفارش به منزله مطالعه و پذیرش کامل قوانین و شرایط فعلی فروشگاه است.
+۲. حفظ محرمانگی رمز عبور، کد پیامکی (OTP) و اطلاعات حساب کاربری بر عهده کاربر است.
+۳. کلیه خدمات، اشتراک‌ها و سفارش‌های ثبت‌شده مطابق تعرفه و مشخصات درج‌شده در پنل ارائه می‌شوند.
+۴. در صورت بروز هرگونه خطا یا نیاز به پشتیبانی، تیم پاسخگویی از طریق صفحه ارتباط با ما در دسترس است.",
+            ],
+        ];
+        $roleColorFields = [
+            'ui_font_family' => [
+                'label' => 'فونت کاربری کل پروژه (۳ فونت فارسی)',
+                'type' => 'select',
+                'default' => 'vazirmatn',
+                'options' => [
+                    'vazirmatn' => 'وزیرمتن (Vazirmatn) — خوانا و استاندارد',
+                    'sahel' => 'ساحل (Sahel) — نرم و مدرن',
+                    'shabnam' => 'شبنم (Shabnam) — شفاف و منظم',
+                ],
+                'description' => 'فونت پیش‌فرض تمامی پنل‌ها (مالک، خریدار، کاربر)، منوها، ورودی‌ها و صفحات عمومی.',
+            ],
+            'fs_h1' => ['label' => 'اندازه عنوان اصلی صفحات (px)', 'type' => 'float', 'default' => 19, 'validation' => ['nullable', 'numeric', 'min:14', 'max:28']],
+            'fs_h2' => ['label' => 'اندازه عنوان بخش‌ها و کارت‌ها (px)', 'type' => 'float', 'default' => 16, 'validation' => ['nullable', 'numeric', 'min:13', 'max:24']],
+            'fs_h3' => ['label' => 'اندازه زیرعنوان‌ها (px)', 'type' => 'float', 'default' => 14.5, 'validation' => ['nullable', 'numeric', 'min:12', 'max:20']],
+            'fs_menu' => ['label' => 'اندازه منوهای اصلی سایدبار (px)', 'type' => 'float', 'default' => 13.5, 'validation' => ['nullable', 'numeric', 'min:11', 'max:18']],
+            'fs_submenu' => ['label' => 'اندازه زیرمنوها و نوار بالا (px)', 'type' => 'float', 'default' => 13, 'validation' => ['nullable', 'numeric', 'min:11', 'max:17']],
+            'fs_input' => ['label' => 'اندازه فیلدهای ورودی (px)', 'type' => 'float', 'default' => 14, 'validation' => ['nullable', 'numeric', 'min:11', 'max:18']],
+            'fs_body' => ['label' => 'اندازه متن پایه و جداول (px)', 'type' => 'float', 'default' => 14, 'validation' => ['nullable', 'numeric', 'min:11', 'max:18']],
+            'fs_label' => ['label' => 'اندازه برچسب فیلدها (px)', 'type' => 'float', 'default' => 13, 'validation' => ['nullable', 'numeric', 'min:11', 'max:17']],
+            'fs_btn' => ['label' => 'اندازه دکمه‌ها (px)', 'type' => 'float', 'default' => 13.5, 'validation' => ['nullable', 'numeric', 'min:11', 'max:18']],
+            'fs_sm' => ['label' => 'اندازه متن راهنما و بج‌ها (px)', 'type' => 'float', 'default' => 12.5, 'validation' => ['nullable', 'numeric', 'min:10.5', 'max:16']],
+            'owner_primary_color' => [
+                'label' => 'رنگ اصلی بخش‌های مالک سایت',
+                'type' => 'color',
+                'default' => '#3157c8',
+                'description' => 'رنگ دکمه‌ها، لینک‌ها، تب‌های فعال و المان‌های کل صفحات مالک سایت (/admin).',
+            ],
+            'owner_sidebar_color' => [
+                'label' => 'رنگ منوی کناری و هدرهای تیره مالک',
+                'type' => 'color',
+                'default' => '#141d3b',
+                'description' => 'پس‌زمینه منوی کناری، نوارهای تیره و بنرهای بخش مالک سایت.',
+            ],
+            'buyer_primary_color' => [
+                'label' => 'رنگ اصلی بخش‌های خریدار اشتراک',
+                'type' => 'color',
+                'default' => '#0f766e',
+                'description' => 'رنگ دکمه‌ها، پلن‌های انتخابی، کارت‌ها و المان‌های کل صفحات خریدار (/panel).',
+            ],
+            'buyer_sidebar_color' => [
+                'label' => 'رنگ منوی کناری و هدرهای تیره خریدار',
+                'type' => 'color',
+                'default' => '#0c2b2a',
+                'description' => 'پس‌زمینه منوی کناری، درگاه و بنرهای تیره بخش خریدار اشتراک.',
+            ],
+            'user_primary_color' => [
+                'label' => 'رنگ اصلی بخش‌های کاربر (اعضای زیرمجموعه)',
+                'type' => 'color',
+                'default' => '#6d28d9',
+                'description' => 'رنگ دکمه‌ها، لینک‌ها و المان‌های صفحه امنیت حساب و پنل کاربران عضو.',
+            ],
+            'user_sidebar_color' => [
+                'label' => 'رنگ منوی کناری و هدرهای تیره کاربر',
+                'type' => 'color',
+                'default' => '#1e1b4b',
+                'description' => 'پس‌زمینه منوی کناری و هدرهای تیره برای کاربران عضو و زیرمجموعه‌ها.',
+            ],
+        ];
+        if (isset($groups['general']['fields']) && is_array($groups['general']['fields'])) {
+            $newGeneralFields = [];
+            foreach ($groups['general']['fields'] as $gk => $gm) {
+                $newGeneralFields[$gk] = $gm;
+                if ($gk === 'primary_color') {
+                    foreach ($roleColorFields as $rck => $rcm) {
+                        if (!isset($groups['general']['fields'][$rck])) {
+                            $newGeneralFields[$rck] = $rcm;
+                        }
+                    }
+                }
+            }
+            foreach ($roleColorFields as $rck => $rcm) {
+                if (!isset($newGeneralFields[$rck])) {
+                    $newGeneralFields[$rck] = $rcm;
+                }
+            }
+            $groups['general']['fields'] = $newGeneralFields;
+        }
+        if (isset($groups['auth']['fields']) && is_array($groups['auth']['fields'])) {
+            foreach ($loginCustomizationFields as $fk => $fMeta) {
+                if (!isset($groups['auth']['fields'][$fk])) {
+                    $groups['auth']['fields'][$fk] = $fMeta;
+                }
+            }
+        }
+        if (isset($groups['security']['fields']['password_min'])) {
+            $groups['security']['fields']['password_min']['validation'] = ['nullable', 'integer', 'min:4', 'max:64'];
+        }
+        config(['platform-config.groups' => $groups]);
+    }
+
+    private function syncSazehAuthConfig(): void
+    {
+        if ($this->app->runningInConsole() && !$this->app->runningUnitTests()) {
+            return;
+        }
+
+        try {
+            if (!Schema::hasTable('platform_settings')) {
+                return;
+            }
+
+            /** @var SettingsService $settings */
+            $settings = $this->app->make(SettingsService::class);
+
+            $publicRegistration = $settings->get('auth', 'public_registration', null);
+            if ($publicRegistration !== null) {
+                $isPublic = filter_var($publicRegistration, FILTER_VALIDATE_BOOLEAN);
+                config([
+                    'sazeh.registration.mode' => $isPublic ? 'public' : 'closed',
+                ]);
+            }
+
+            $loginMethod = $settings->get('auth', 'login_method', null);
+            if ($loginMethod !== null) {
+                $method = strtolower(trim((string) $loginMethod, " \t\n\r\0\x0B\"'"));
+                $isMixed = in_array($method, ['mixed', 'both', 'all'], true);
+                $allowOtp = str_contains($method, 'otp') || $isMixed;
+                $allowPassword = str_contains($method, 'password') || $isMixed;
+                if (!$allowOtp && !$allowPassword) {
+                    $allowPassword = true;
+                }
+                config([
+                    'sazeh.login.otp' => $allowOtp,
+                    'sazeh.login.password' => $allowPassword,
+                    'sazeh.login.method' => $method,
+                ]);
+            }
+
+            $captchaEnabled = $settings->get('auth', 'captcha_enabled', null);
+            if ($captchaEnabled !== null) {
+                config([
+                    'sazeh.login.captcha' => filter_var($captchaEnabled, FILTER_VALIDATE_BOOLEAN),
+                ]);
+            }
+
+            $tenancyMode = $settings->get('operating_mode', 'tenancy_mode', null);
+            if (is_string($tenancyMode) && $tenancyMode !== '') {
+                config(['sazeh.operating_mode' => $tenancyMode]);
+            }
+
+            $siteName = $settings->get('general', 'site_name', null);
+            if (is_string($siteName) && $siteName !== '') {
+                config(['app.name' => $siteName]);
+            }
+
+            $uiFont = strtolower(trim((string) $settings->get('general', 'ui_font_family', 'vazirmatn'), " \t\n\r\0\x0B\"\x27"));
+            if (!in_array($uiFont, ['vazirmatn', 'sahel', 'shabnam'], true)) {
+                $uiFont = 'vazirmatn';
+            }
+            config(['sazeh.ui_font' => $uiFont]);
+
+            $fsDefaults = [
+                'h1' => 19.0, 'h2' => 16.0, 'h3' => 14.5,
+                'menu' => 13.5, 'submenu' => 13.0, 'input' => 14.0,
+                'body' => 14.0, 'label' => 13.0, 'btn' => 13.5, 'sm' => 12.5,
+            ];
+            $fsSizes = [];
+            foreach ($fsDefaults as $fk => $fDef) {
+                $rawFs = $settings->get('general', 'fs_' . $fk, null);
+                $numFs = is_numeric($rawFs) ? (float) $rawFs : $fDef;
+                $fsSizes[$fk] = round(max(10.5, min(28.0, $numFs)), 1);
+            }
+            config(['sazeh.ui_font_sizes' => $fsSizes]);
+
+            $normHex = static function ($v): ?string {
+                $v = trim((string) $v, " \t\n\r\0\x0B\"'");
+                if (preg_match('/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/', $v, $m)) {
+                    $h = $m[1];
+                    if (strlen($h) === 3) {
+                        $h = $h[0].$h[0].$h[1].$h[1].$h[2].$h[2];
+                    }
+                    return '#' . strtolower($h);
+                }
+                return null;
+            };
+            $ownerPri = $normHex($settings->get('general', 'owner_primary_color', null))
+                ?? $normHex($settings->get('general', 'primary_color', null));
+            $ownerSide = $normHex($settings->get('general', 'owner_sidebar_color', null));
+            $buyerPri = $normHex($settings->get('general', 'buyer_primary_color', null));
+            $buyerSide = $normHex($settings->get('general', 'buyer_sidebar_color', null));
+            $userPri = $normHex($settings->get('general', 'user_primary_color', null));
+            $userSide = $normHex($settings->get('general', 'user_sidebar_color', null));
+
+            if ($ownerPri !== null) {
+                config(['sazeh.panels.platform.color' => $ownerPri]);
+            }
+            if ($ownerSide !== null) {
+                config(['sazeh.panels.platform.sidebar' => $ownerSide]);
+            }
+            if ($buyerPri !== null) {
+                config(['sazeh.panels.workspace.color' => $buyerPri]);
+            }
+            if ($buyerSide !== null) {
+                config(['sazeh.panels.workspace.sidebar' => $buyerSide]);
+            }
+            if ($userPri !== null) {
+                config(['sazeh.panels.user.color' => $userPri]);
+            }
+            if ($userSide !== null) {
+                config(['sazeh.panels.user.sidebar' => $userSide]);
+            }
+
+            $sessionLifetime = $settings->get('security', 'session_lifetime', null);
+            if (is_numeric($sessionLifetime) && (int) $sessionLifetime > 0) {
+                config(['session.lifetime' => (int) $sessionLifetime]);
+            }
+
+            $passwordMin = $settings->get('security', 'password_min', null);
+            if (!is_numeric($passwordMin)) {
+                $passwordMin = $settings->get('security', 'password_min_length', null);
+            }
+            if (!is_numeric($passwordMin)) {
+                $dbMinRow = \Illuminate\Support\Facades\DB::table('platform_settings')
+                    ->where('scope', 'platform')
+                    ->whereNull('scope_id')
+                    ->where('group_name', 'security')
+                    ->whereIn('setting_key', ['password_min', 'password_min_length'])
+                    ->pluck('setting_value', 'setting_key')
+                    ->all();
+                $passwordMin = $dbMinRow['password_min'] ?? ($dbMinRow['password_min_length'] ?? null);
+            }
+            if (is_numeric($passwordMin) && (int) $passwordMin >= 4) {
+                $minLen = max(4, min(64, (int) $passwordMin));
+                config([
+                    'sazeh.security.password_min' => $minLen,
+                    'sazeh.password_min' => $minLen,
+                    'auth.password_min' => $minLen,
+                ]);
+            }
+        } catch (\Throwable) {
+            // نادیده‌گرفتن خطا هنگام اجرای دستورات اولیه یا نبود جدول
+        }
+    }
+}

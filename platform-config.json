@@ -1,0 +1,408 @@
+{
+  "exported_at": "2026-11-28T13:57:48.498Z",
+  "settings": {
+    "general": {
+      "site_name": "پلتفرم جامع SaaS",
+      "brand_name": "ابرپردازش نوین",
+      "default_locale": "fa",
+      "calendar_type": "jalali",
+      "timezone": "Asia/Tehran",
+      "primary_color": "#4f46e5",
+      "support_email": "info@example.com",
+      "support_phone": "021-00000000",
+      "default_meta": "پلتفرم ابری مدیریت کسب‌وکار"
+    },
+    "auth": {
+      "public_registration": true,
+      "login_method": "mobile_otp",
+      "verification_method": "mobile",
+      "captcha_enabled": true,
+      "accept_terms": true,
+      "otp_ttl_seconds": 120,
+      "otp_max_attempts": 5,
+      "login_site_title": "پلتفرم جامع SaaS",
+      "login_logo_url": "",
+      "login_show_left_panel": true,
+      "login_left_image_url": "",
+      "login_right_visual": "none",
+      "login_right_image_url": "",
+      "login_color_theme": "cobalt",
+      "login_show_terms": true,
+      "login_terms_title": "قوانین و شرایط استفاده از فروشگاه و پلتفرم",
+      "login_terms_text": "۱. ورود به حساب کاربری و ثبت سفارش به منزله مطالعه و پذیرش کامل قوانین و شرایط فعلی فروشگاه است.\n۲. حفظ محرمانگی رمز عبور، کد پیامکی (OTP) و اطلاعات حساب کاربری بر عهده کاربر است.\n۳. کلیه خدمات، اشتراک‌ها و سفارش‌های ثبت‌شده مطابق تعرفه و مشخصات درج‌شده در پنل ارائه می‌شوند.\n۴. در صورت بروز هرگونه خطا یا نیاز به پشتیبانی، تیم پاسخگویی از طریق صفحه ارتباط با ما در دسترس است."
+    },
+    "security": {
+      "force_2fa": true,
+      "password_min": 10,
+      "max_login_attempts": 5,
+      "lockout_minutes": 15,
+      "session_lifetime": 120,
+      "admin_ip_allowlist": ""
+    },
+    "tenant": {
+      "trial_days": 14,
+      "grace_period_days": 7,
+      "data_retention_days": 90,
+      "default_max_users": 5,
+      "default_max_sites": 3,
+      "readonly_on_expire": true,
+      "auto_renew": false
+    },
+    "billing": {
+      "currency": "IRT",
+      "vat_rate": 10,
+      "tax_mode": "exclusive",
+      "tax_basis": "after_discount",
+      "invoice_prefix": "INV-2026-",
+      "gateway_driver": "sandbox",
+      "gateway_title": "درگاه پرداخت آنلاین پلتفرم",
+      "gateway_sandbox": true,
+      "gateway_merchant_id": "",
+      "gateway_api_key": "",
+      "gateway_request_url": "",
+      "gateway_verify_url": "",
+      "gateway_callback_url": ""
+    },
+    "discount": {
+      "enabled": true,
+      "promo_code": "WELCOME10",
+      "discount_type": "percentage",
+      "discount_value": 10,
+      "min_order_amount": 500000,
+      "max_discount_amount": 200000,
+      "stackable": false
+    },
+    "notifications": {
+      "sms_enabled": true,
+      "sms_provider": "kavenegar",
+      "sms_sender": "10008663",
+      "mail_from": "no-reply@example.com",
+      "smtp_host": "smtp.example.com",
+      "smtp_port": 587,
+      "smtp_user": "mailer@example.com",
+      "welcome_enabled": true,
+      "payment_enabled": true,
+      "expiry_alert": true
+    },
+    "sites": {
+      "base_domain": "example.com",
+      "max_per_site": 2,
+      "auto_ssl": true,
+      "custom_domain_enabled": true,
+      "reserved_subdomains": "admin, api, www, billing, app"
+    },
+    "storage": {
+      "driver": "local",
+      "site_quota_gb": 5,
+      "max_upload_mb": 20,
+      "allow_indexing": true,
+      "auto_sitemap": true
+    },
+    "integrations": {
+      "api_enabled": true,
+      "rate_limit_per_min": 60,
+      "oauth_enabled": false,
+      "webhook_enabled": true,
+      "webhook_retries": 5,
+      "webhook_timeout": 10,
+      "docs_url": "https://docs.example.com"
+    },
+    "maintenance": {
+      "maintenance_mode": false,
+      "queue_driver": "database",
+      "job_max_tries": 3,
+      "backup_schedule": "daily",
+      "backup_retention_days": 14,
+      "error_tracking": true,
+      "alert_email": "ops@example.com"
+    },
+    "panel_purchase": {
+      "require_complete_profile": true,
+      "require_mobile": true,
+      "require_national_code": false,
+      "require_purchase_otp": true,
+      "otp_channel": "auto",
+      "otp_ttl_seconds": 120,
+      "otp_max_attempts": 5,
+      "require_terms_acceptance": true,
+      "allow_midcycle_addon_upgrade": true,
+      "purchase_terms_title": "شرایط و قوانین خرید و تمدید اشتراک پنل",
+      "purchase_terms_text": "۱. مسئولیت صحت مشخصات فردی ثبت‌شده (نام، نام خانوادگی و شماره تماس) بر عهده خریدار است.\n۲. اشتراک و ظرفیت کاربران (پایه + کاربر اضافی) بلافاصله پس از تایید تراکنش بانکی فعال می‌شود.\n۳. در صورت تمدید پیش از پایان دوره، مدت جدید به انتهای اعتبار فعلی اضافه خواهد شد."
+    },
+    "operating_mode": {
+      "tenancy_mode": "saas_multi_tenant",
+      "active_home_module": "auto_discovered_plugin",
+      "panels_enabled": true,
+      "allow_public_customers": true,
+      "marketplace_commission_percent": 8
+    },
+    "wallet_referral": {
+      "wallet_enabled": true,
+      "referral_enabled": true,
+      "referral_commission_type": "percent",
+      "referral_commission_value": 5,
+      "referral_scope": "all_orders",
+      "referral_release_mode": "after_order_completion",
+      "min_payout_amount": 200000,
+      "require_iban_for_payout": true
+    }
+  },
+  "registration_fields": [
+    {
+      "id": "reg-1",
+      "field_key": "mobile",
+      "label": "موبایل",
+      "state": "required",
+      "sort_order": 1,
+      "validation_hint": "شماره موبایل ۱۱ رقمی با شروع 09",
+      "is_system": true
+    },
+    {
+      "id": "reg-2",
+      "field_key": "email",
+      "label": "ایمیل",
+      "state": "optional",
+      "sort_order": 2,
+      "validation_hint": "نشانی ایمیل معتبر و یکتا",
+      "is_system": true
+    },
+    {
+      "id": "reg-3",
+      "field_key": "first_name",
+      "label": "نام",
+      "state": "required",
+      "sort_order": 3,
+      "validation_hint": "نام کاربر",
+      "is_system": true
+    },
+    {
+      "id": "reg-4",
+      "field_key": "last_name",
+      "label": "نام خانوادگی",
+      "state": "required",
+      "sort_order": 4,
+      "validation_hint": "نام خانوادگی کاربر",
+      "is_system": true
+    },
+    {
+      "id": "reg-5",
+      "field_key": "username",
+      "label": "نام کاربری",
+      "state": "optional",
+      "sort_order": 5,
+      "validation_hint": "حروف انگلیسی و اعداد بدون فاصله",
+      "is_system": true
+    },
+    {
+      "id": "reg-6",
+      "field_key": "password",
+      "label": "رمز عبور",
+      "state": "required",
+      "sort_order": 6,
+      "validation_hint": "حداقل طول مطابق سیاست امنیتی",
+      "is_system": true
+    },
+    {
+      "id": "reg-7",
+      "field_key": "password_confirmation",
+      "label": "تکرار رمز عبور",
+      "state": "required",
+      "sort_order": 7,
+      "validation_hint": "تطابق کامل با رمز عبور",
+      "is_system": true
+    },
+    {
+      "id": "reg-8",
+      "field_key": "company_name",
+      "label": "نام شرکت",
+      "state": "optional",
+      "sort_order": 8,
+      "validation_hint": "نام سازمان یا شرکت خریدار",
+      "is_system": false
+    },
+    {
+      "id": "reg-9",
+      "field_key": "national_code",
+      "label": "شناسه ملی / کد ملی",
+      "state": "optional",
+      "sort_order": 9,
+      "validation_hint": "اعتبارسنجی ۱۰ یا ۱۱ رقمی",
+      "is_system": false
+    },
+    {
+      "id": "reg-10",
+      "field_key": "address",
+      "label": "آدرس",
+      "state": "hidden",
+      "sort_order": 10,
+      "validation_hint": "نشانی پستی یا محل فعالیت",
+      "is_system": false
+    },
+    {
+      "id": "reg-11",
+      "field_key": "phone",
+      "label": "تلفن ثابت",
+      "state": "hidden",
+      "sort_order": 11,
+      "validation_hint": "شماره تماس ثابت با پیش‌شماره",
+      "is_system": false
+    }
+  ],
+  "audit_logs": [
+    {
+      "id": "log-45",
+      "created_at": "1405/09/02 02:44",
+      "user_id": "super_admin",
+      "group_name": "auth",
+      "setting_key": "login_method",
+      "old_value": "mobile_password",
+      "new_value": "mobile_otp",
+      "reason": "مقدار اولیه PlatformConfigSeeder"
+    },
+    {
+      "id": "log-44",
+      "created_at": "1405/09/02 02:30",
+      "user_id": "super_admin",
+      "group_name": "billing",
+      "setting_key": "gateway_merchant_id",
+      "old_value": "null",
+      "new_value": "********",
+      "reason": "مقداردهی اولیه با PlatformConfigSeeder (رمزنگاری‌شده)"
+    },
+    {
+      "id": "log-43",
+      "created_at": "1405/09/02 02:30",
+      "user_id": "super_admin",
+      "group_name": "general",
+      "setting_key": "site_name",
+      "old_value": "null",
+      "new_value": "پلتفرم جامع SaaS",
+      "reason": "مقداردهی اولیه با PlatformConfigSeeder"
+    },
+    {
+      "id": "log-42",
+      "created_at": "1405/09/02 02:30",
+      "user_id": "super_admin",
+      "group_name": "discount",
+      "setting_key": "promo_code",
+      "old_value": "null",
+      "new_value": "WELCOME10",
+      "reason": "مقداردهی اولیه با PlatformConfigSeeder"
+    }
+  ],
+  "contact_pages": {
+    "owner": {
+      "id": "contact-platform-owner",
+      "scope": "platform",
+      "title": "ارتباط با پشتیبانی و مالک پلتفرم سازه",
+      "subtitle": "راه‌های ارتباط مستقیم با واحد فروش، پشتیبانی فنی و پیام‌رسان‌های رسمی پلتفرم",
+      "address": "تهران، خیابان ولیعصر، برج فناوری، طبقه ۴",
+      "workingHours": "شنبه تا چهارشنبه ۹ تا ۱۸ · پنج‌شنبه‌ها ۹ تا ۱۴",
+      "isEnabled": true,
+      "items": [
+        {
+          "id": "c-own-1",
+          "kind": "phone",
+          "platformKey": "phone",
+          "label": "دفتر مرکزی و پشتیبانی فروش",
+          "phone": "021-88990011",
+          "extension": "101",
+          "isActive": true
+        },
+        {
+          "id": "c-own-2",
+          "kind": "phone",
+          "platformKey": "phone",
+          "label": "پشتیبانی فنی و سرور",
+          "phone": "021-88990011",
+          "extension": "205",
+          "isActive": true
+        },
+        {
+          "id": "c-own-3",
+          "kind": "messenger",
+          "platformKey": "bale",
+          "label": "کانال و پشتیبانی بله",
+          "url": "https://ble.ir/sazeh_support",
+          "isActive": true
+        },
+        {
+          "id": "c-own-4",
+          "kind": "messenger",
+          "platformKey": "eitaa",
+          "label": "پیام‌رسان ایتا",
+          "url": "https://eitaa.com/sazeh_platform",
+          "isActive": false
+        }
+      ]
+    },
+    "workspaces": {
+      "1": {
+        "id": "contact-ws-1",
+        "scope": "workspace",
+        "workspaceId": 1,
+        "title": "ارتباط با مجموعه LaraSaaS",
+        "subtitle": "تماس با کارشناسان فروش، پیگیری سفارش و پیام‌رسان‌های این پنل",
+        "address": "تهران، سعادت‌آباد، بلوار دریا، پلاک ۲۴",
+        "workingHours": "همه‌روزه ۹ تا ۲۱",
+        "isEnabled": true,
+        "items": [
+          {
+            "id": "c-ws1-1",
+            "kind": "phone",
+            "platformKey": "phone",
+            "label": "شماره تماس مستقیم فروش",
+            "phone": "021-44556677",
+            "extension": "112",
+            "isActive": true
+          },
+          {
+            "id": "c-ws1-2",
+            "kind": "messenger",
+            "platformKey": "bale",
+            "label": "پاسخگویی در بله",
+            "url": "https://ble.ir/larasaas_desk",
+            "isActive": true
+          },
+          {
+            "id": "c-ws1-3",
+            "kind": "messenger",
+            "platformKey": "whatsapp",
+            "label": "واتساپ مشتریان",
+            "url": "https://wa.me/989123456789",
+            "isActive": true
+          }
+        ]
+      },
+      "2": {
+        "id": "contact-ws-2",
+        "scope": "workspace",
+        "workspaceId": 2,
+        "title": "ارتباط با استودیو طراحی طراح",
+        "subtitle": "هماهنگی پروژه‌ها و مشاوره تلفنی با شماره مستقیم و داخلی",
+        "address": "اصفهان، خیابان چهارباغ بالا",
+        "workingHours": "شنبه تا پنج‌شنبه ۱۰ تا ۱۹",
+        "isEnabled": true,
+        "items": [
+          {
+            "id": "c-ws2-1",
+            "kind": "phone",
+            "platformKey": "phone",
+            "label": "شماره تماس استودیو",
+            "phone": "031-36201122",
+            "extension": "10",
+            "isActive": true
+          },
+          {
+            "id": "c-ws2-2",
+            "kind": "messenger",
+            "platformKey": "bale",
+            "label": "ارتباط سریع در بله",
+            "url": "https://ble.ir/tarah_studio",
+            "isActive": true
+          }
+        ]
+      }
+    }
+  }
+}
