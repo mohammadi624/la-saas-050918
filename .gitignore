@@ -22,3 +22,15 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# بکاپ‌ها، خروجی دیتابیس و فایل‌های موقت
+*.sql
+*.sql.gz
+*.zip
+*.rar
+*.7z
+*.bak
+*.orig
+~$*
+changes.txt
+/storage/app/sazeh-backups

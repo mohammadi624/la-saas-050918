@@ -16,23 +16,29 @@ final class PlanSynchronizer
 
         return DB::transaction(function () use ($panel): int {
             $now = now();
-            $existingId = DB::table('core_plans')->where('key', $panel->code)->value('id');
+            $codeCol = Schema::hasColumn('core_plans', 'key') ? 'key' : 'code';
+            $hasCoreStorage = Schema::hasColumn('core_plans', 'storage_mb');
+            $storageMb = $panel->storage_mb !== null ? max(0, (int) $panel->storage_mb) : null;
+
+            $existingId = DB::table('core_plans')->where($codeCol, $panel->code)->value('id');
+
+            $corePayload = [
+                'title' => $panel->title,
+                'is_active' => $panel->is_active ? 1 : 0,
+                'updated_at' => $now,
+            ];
+            if ($hasCoreStorage) {
+                $corePayload['storage_mb'] = $storageMb;
+            }
 
             if ($existingId) {
-                DB::table('core_plans')->where('id', $existingId)->update([
-                    'title' => $panel->title,
-                    'is_active' => $panel->is_active ? 1 : 0,
-                    'updated_at' => $now,
-                ]);
+                DB::table('core_plans')->where('id', $existingId)->update($corePayload);
                 $corePlanId = (int) $existingId;
             } else {
-                $corePlanId = (int) DB::table('core_plans')->insertGetId([
-                    'key' => $panel->code,
-                    'title' => $panel->title,
-                    'is_active' => $panel->is_active ? 1 : 0,
+                $corePlanId = (int) DB::table('core_plans')->insertGetId(array_merge($corePayload, [
+                    $codeCol => $panel->code,
                     'created_at' => $now,
-                    'updated_at' => $now,
-                ]);
+                ]));
             }
 
             if (Schema::hasTable('core_plan_features')) {
@@ -44,6 +50,22 @@ final class PlanSynchronizer
                         'is_unlimited' => $panel->users_unlimited ? 1 : 0,
                     ]
                 );
+
+                if ($storageMb !== null) {
+                    DB::table('core_plan_features')->updateOrInsert(
+                        ['plan_id' => $corePlanId, 'feature' => 'storage_mb'],
+                        [
+                            'enabled' => 1,
+                            'limit_value' => $storageMb,
+                            'is_unlimited' => $storageMb === 0 ? 1 : 0,
+                        ]
+                    );
+                } else {
+                    DB::table('core_plan_features')
+                        ->where('plan_id', $corePlanId)
+                        ->where('feature', 'storage_mb')
+                        ->delete();
+                }
             }
 
             if (Schema::hasColumn('panel_definitions', 'core_plan_id') && (int) $panel->core_plan_id !== $corePlanId) {
@@ -62,19 +84,26 @@ final class PlanSynchronizer
                     'updated_at' => $now,
                 ];
 
+                if (Schema::hasColumn('ps_plans', 'storage_mb')) {
+                    $payload['storage_mb'] = $storageMb;
+                }
+                if ($storageMb !== null && Schema::hasColumn('ps_plans', 'storage_quota_mb')) {
+                    $payload['storage_quota_mb'] = $storageMb;
+                }
+
                 if ($exists) {
                     DB::table('ps_plans')->where('code', $panel->code)->update($payload);
                 } else {
-                    DB::table('ps_plans')->insert(array_merge($payload, [
+                    DB::table('ps_plans')->insert(array_merge([
                         'code' => $panel->code,
                         'trial_days' => 14,
                         'grace_days' => 7,
                         'max_sites' => 5,
                         'max_domains' => 5,
-                        'storage_quota_mb' => 10240,
+                        'storage_quota_mb' => $storageMb ?? 10240,
                         'modules' => json_encode(['core', 'profile', 'panels', 'platform-settings']),
                         'created_at' => $now,
-                    ]));
+                    ], $payload));
                 }
             }
 
@@ -86,13 +115,14 @@ final class PlanSynchronizer
     {
         $now = now();
         if (Schema::hasTable('core_plans')) {
+            $codeCol = Schema::hasColumn('core_plans', 'key') ? 'key' : 'code';
             DB::table('core_plans')
-                ->where(function ($q) use ($panel) {
+                ->where(function ($q) use ($panel, $codeCol) {
                     if (! empty($panel->core_plan_id)) {
                         $q->where('id', (int) $panel->core_plan_id);
                     }
                     if (! empty($panel->code)) {
-                        $q->orWhere('key', $panel->code);
+                        $q->orWhere($codeCol, $panel->code);
                     }
                 })
                 ->update([

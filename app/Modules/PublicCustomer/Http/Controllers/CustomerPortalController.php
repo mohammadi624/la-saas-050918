@@ -239,7 +239,7 @@ class CustomerPortalController extends Controller
             'wallet_enabled' => filter_var($settings->get('wallet_referral', 'wallet_enabled', true), FILTER_VALIDATE_BOOLEAN),
             'referral_enabled' => filter_var($settings->get('wallet_referral', 'referral_enabled', true), FILTER_VALIDATE_BOOLEAN),
             'commission_type' => (string) $settings->get('wallet_referral', 'referral_commission_type', 'percent'),
-            'commission_value' => (float) $settings->get('wallet_referral', 'referral_commission_value', 10),
+            'commission_value' => (float) $settings->get('wallet_referral', 'referral_commission_value', 5),
             'min_purchase_amount' => max(0, (int) $settings->get('wallet_referral', 'referral_min_purchase_amount', 0)),
             'hold_days' => max(0, min(365, (int) $settings->get('wallet_referral', 'referral_hold_days', 0))),
             'min_payout_amount' => max(0, (int) $settings->get('wallet_referral', 'min_payout_amount', 200000)),

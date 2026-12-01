@@ -390,8 +390,16 @@ class PlatformConfigServiceProvider extends ServiceProvider
                     }
 
                     $isUnlimited = $req->boolean('storage_unlimited');
-                    $rawMb = trim((string) $req->input('storage_mb', ''));
-                    $storageMb = $isUnlimited ? 0 : ($rawMb === '' ? null : max(0, (int) $rawMb));
+                    $rawLatin = strtr((string) $req->input('storage_mb', ''), [
+                        '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+                        '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+                        '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+                        '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+                    ]);
+                    $rawMb = str_replace([',', '٬', '،', ' '], '', trim($rawLatin));
+                    $storageMb = $isUnlimited
+                        ? 0
+                        : ($rawMb === '' ? null : (ctype_digit($rawMb) ? max(0, (int) $rawMb) : null));
 
                     $now = now();
                     if (Schema::hasTable('panel_definitions') && Schema::hasColumn('panel_definitions', 'storage_mb')) {
@@ -406,10 +414,11 @@ class PlatformConfigServiceProvider extends ServiceProvider
                     $corePlanId = !empty($panelModel->core_plan_id) ? (int) $panelModel->core_plan_id : null;
                     if (Schema::hasTable('core_plans') && Schema::hasColumn('core_plans', 'storage_mb')) {
                         $planQ = \Illuminate\Support\Facades\DB::table('core_plans');
+                        $codeCol = Schema::hasColumn('core_plans', 'key') ? 'key' : 'code';
                         if ($corePlanId) {
                             $planQ->where('id', $corePlanId);
                         } else {
-                            $planQ->where('code', (string) ($panelModel->code ?? ''));
+                            $planQ->where($codeCol, (string) ($panelModel->code ?? ''));
                         }
                         $planQ->update(['storage_mb' => $storageMb, 'updated_at' => $now]);
                     }
@@ -460,7 +469,10 @@ class PlatformConfigServiceProvider extends ServiceProvider
                             );
                         }
                     }
-                } catch (\Throwable) {
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning('Panel storage_mb sync failed: ' . $e->getMessage(), [
+                        'panel_id' => $panelModel->getKey(),
+                    ]);
                 }
             });
         }

@@ -38,6 +38,20 @@ class MediaController extends Controller
         return [$ctx, $panel, $workspace, $workspaceId, $isPlatformAdmin];
     }
 
+    private function canAccessMediaRow(Request $request, object $row, ?int $workspaceId, bool $isPlatformAdmin): bool
+    {
+        if ($isPlatformAdmin) {
+            return true;
+        }
+
+        if ($row->workspace_id === null) {
+            $authUserId = (int) ($request->user()?->getKey() ?? 0);
+            return $authUserId > 0 && (int) ($row->user_id ?? 0) === $authUserId;
+        }
+
+        return $workspaceId !== null && (int) $row->workspace_id === (int) $workspaceId;
+    }
+
     public function index(Request $request): View
     {
         [$ctx, $panel, $workspace, $workspaceId, $isPlatformAdmin] = $this->resolveContext($request);
@@ -160,7 +174,7 @@ class MediaController extends Controller
         if (!$row) {
             abort(404);
         }
-        if (!$isPlatformAdmin && $row->workspace_id !== null && (int) $row->workspace_id !== (int) $workspaceId) {
+        if (!$this->canAccessMediaRow($request, $row, $workspaceId, $isPlatformAdmin)) {
             abort(403);
         }
 
@@ -185,7 +199,7 @@ class MediaController extends Controller
         if (!$row) {
             abort(404);
         }
-        if (!$isPlatformAdmin && $row->workspace_id !== null && (int) $row->workspace_id !== (int) $workspaceId) {
+        if (!$this->canAccessMediaRow($request, $row, $workspaceId, $isPlatformAdmin)) {
             abort(403);
         }
 
@@ -200,6 +214,10 @@ class MediaController extends Controller
     public function destroy(Request $request, int $id): RedirectResponse
     {
         [, , , $workspaceId, $isPlatformAdmin] = $this->resolveContext($request);
+        $row = DB::table('core_media_files')->where('id', $id)->whereNull('deleted_at')->first();
+        if (!$row || !$this->canAccessMediaRow($request, $row, $workspaceId, $isPlatformAdmin)) {
+            return back()->with('no', 'فایل پیدا نشد یا اجازه حذف آن را ندارید.');
+        }
         $deleted = $this->media->deleteFile($id, $workspaceId, $isPlatformAdmin);
 
         return $deleted

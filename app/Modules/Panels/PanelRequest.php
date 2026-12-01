@@ -15,7 +15,12 @@ class PanelRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        $toLatin = fn ($v) => str_replace(['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'], range(0, 9), (string) $v);
+        $toLatin = static fn (mixed $v): string => strtr((string) $v, [
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+        ]);
         $priceMonthly = max(0, PanelRules::parseAmount($this->input('price_monthly')) ?? 0);
         $monthDiscounts = PanelRules::parseMonthDiscounts($this->input('month_discounts', []));
         $disc12 = PanelRules::discountForMonths($monthDiscounts, 12);
@@ -33,11 +38,25 @@ class PanelRequest extends FormRequest
         $sortRaw = (int) $toLatin($this->input('sort', 0));
         $maxUsersRaw = (int) $toLatin($this->input('max_users', 0));
 
+        $storageUnlimited = $this->boolean('storage_unlimited');
+        $rawStorage = str_replace([',', '٬', '،', ' '], '', trim($toLatin($this->input('storage_mb', ''))));
+        if ($storageUnlimited) {
+            $storageMb = 0;
+        } elseif ($rawStorage === '') {
+            $storageMb = null;
+        } elseif (ctype_digit($rawStorage)) {
+            $storageMb = max(0, (int) $rawStorage);
+        } else {
+            $storageMb = $rawStorage;
+        }
+
         $this->merge([
             'code' => $rawCode,
             'price_monthly' => $priceMonthly,
             'price_yearly' => max(0, $parsedYearly),
             'max_users' => max(0, $maxUsersRaw),
+            'storage_unlimited' => $storageUnlimited,
+            'storage_mb' => $storageMb,
             'sort' => max(0, $sortRaw),
             'users_unlimited' => $this->boolean('users_unlimited'),
             'is_active' => $this->boolean('is_active'),
@@ -59,6 +78,8 @@ class PanelRequest extends FormRequest
             'price_yearly' => ['integer', 'min:0', 'max:1000000000000'],
             'users_unlimited' => ['boolean'],
             'max_users' => ['integer', 'min:0', 'max:100000'],
+            'storage_unlimited' => ['boolean'],
+            'storage_mb' => ['nullable', 'integer', 'min:0', 'max:10485760'],
             'features' => ['array', 'max:30'],
             'features.*' => ['string', 'max:150'],
             'addon_features' => ['array', 'max:30'],
@@ -88,6 +109,7 @@ class PanelRequest extends FormRequest
             'price_monthly' => 'قیمت دوره ۱ ماهه',
             'price_yearly' => 'قیمت دوره ۱۲ ماهه',
             'max_users' => 'سقف کاربران',
+            'storage_mb' => 'سهمیه فضای ذخیره‌سازی پایه',
             'sort' => 'ترتیب نمایش',
         ];
     }
@@ -99,6 +121,8 @@ class PanelRequest extends FormRequest
             'code.unique' => 'این کد برای پنل دیگری استفاده شده است.',
             'price_monthly.min' => 'قیمت دوره ۱ ماهه نمی‌تواند منفی باشد.',
             'price_yearly.min' => 'قیمت دوره ۱۲ ماهه معتبر نیست.',
+            'storage_mb.integer' => 'سهمیه فضای ذخیره‌سازی پایه باید یک عدد صحیح (بر حسب مگابایت) باشد.',
+            'storage_mb.min' => 'سهمیه فضای ذخیره‌سازی پایه نمی‌تواند منفی باشد.',
             'sort.min' => 'ترتیب نمایش نمی‌تواند منفی باشد.',
         ];
     }

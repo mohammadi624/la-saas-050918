@@ -19,13 +19,14 @@ class Panel extends Model
         'price_yearly' => 0,
         'users_unlimited' => false,
         'max_users' => 5,
+        'storage_mb' => null,
         'is_active' => true,
         'sort' => 0,
     ];
 
     protected $fillable = [
         'core_plan_id', 'title', 'code', 'description', 'price_monthly', 'price_yearly',
-        'users_unlimited', 'max_users', 'features', 'addon_features', 'month_discounts', 'is_active', 'sort',
+        'users_unlimited', 'max_users', 'storage_mb', 'features', 'addon_features', 'month_discounts', 'is_active', 'sort',
     ];
 
     protected function casts(): array
@@ -36,6 +37,7 @@ class Panel extends Model
             'price_yearly' => 'integer',
             'users_unlimited' => 'boolean',
             'max_users' => 'integer',
+            'storage_mb' => 'integer',
             'features' => 'array',
             'addon_features' => 'array',
             'month_discounts' => 'array',

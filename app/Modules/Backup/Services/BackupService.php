@@ -507,12 +507,7 @@ final class BackupService
                     throw new \RuntimeException('افزونه ZipArchive برای باز کردن بکاپ ZIP فعال نیست.');
                 }
                 $tmpDir = $this->makeTempDir();
-                $zip = new \ZipArchive();
-                if ($zip->open($filePath) !== true) {
-                    throw new \RuntimeException('فایل ZIP قابل باز کردن نیست یا آسیب دیده است.');
-                }
-                $zip->extractTo($tmpDir);
-                $zip->close();
+                $this->extractZipSafely($filePath, $tmpDir);
 
                 $sqlCandidate = $tmpDir . DIRECTORY_SEPARATOR . 'database.sql';
                 $jsonCandidate = $tmpDir . DIRECTORY_SEPARATOR . 'data.json';
@@ -608,12 +603,7 @@ final class BackupService
                     throw new \RuntimeException('افزونه ZipArchive برای خواندن بکاپ ZIP فعال نیست؛ فایل JSON را آپلود کنید.');
                 }
                 $tmpDir = $this->makeTempDir();
-                $zip = new \ZipArchive();
-                if ($zip->open($filePath) !== true) {
-                    throw new \RuntimeException('فایل ZIP قابل باز کردن نیست یا آسیب دیده است.');
-                }
-                $zip->extractTo($tmpDir);
-                $zip->close();
+                $this->extractZipSafely($filePath, $tmpDir);
 
                 $candidate = $tmpDir . DIRECTORY_SEPARATOR . 'customer-data.json';
                 if (!is_file($candidate)) {
@@ -992,7 +982,12 @@ final class BackupService
                         if (!$realFile) {
                             continue;
                         }
-                        $rel = ltrim(str_replace(['\\', str_replace('\\', '/', $realSrc)], ['/', ''], str_replace('\\', '/', $realFile)), '/');
+                        $srcPrefix = rtrim(str_replace('\\', '/', $realSrc), '/') . '/';
+                        $normFile = str_replace('\\', '/', $realFile);
+                        if (!str_starts_with($normFile, $srcPrefix)) {
+                            continue;
+                        }
+                        $rel = ltrim(substr($normFile, strlen($srcPrefix)), '/');
                         if ($rel === '' || str_contains($rel, '..')) {
                             continue;
                         }
@@ -1718,6 +1713,36 @@ final class BackupService
             } else {
                 @copy($s, $d);
             }
+        }
+    }
+
+    private function extractZipSafely(string $filePath, string $destDir): void
+    {
+        $zip = new \ZipArchive();
+        if ($zip->open($filePath) !== true) {
+            throw new \RuntimeException('فایل ZIP قابل باز کردن نیست یا آسیب دیده است.');
+        }
+
+        try {
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $entryName = (string) $zip->getNameIndex($i);
+                $norm = str_replace('\\', '/', $entryName);
+                if (
+                    $norm === ''
+                    || str_contains($norm, "\0")
+                    || str_starts_with($norm, '/')
+                    || preg_match('/^[A-Za-z]:/', $norm)
+                    || preg_match('#(^|/)\.\.(/|$)#', $norm)
+                ) {
+                    throw new \RuntimeException('فایل ZIP دارای مسیر ناامن است و برای حفظ امنیت رد شد.');
+                }
+            }
+
+            if (!$zip->extractTo($destDir)) {
+                throw new \RuntimeException('استخراج فایل ZIP با خطا مواجه شد.');
+            }
+        } finally {
+            $zip->close();
         }
     }
 

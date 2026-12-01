@@ -93,7 +93,8 @@ class MediaService
                     });
                 }
             }
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('MediaService::ensureSchema failed: ' . $e->getMessage());
         }
     }
 

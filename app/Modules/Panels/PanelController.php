@@ -105,6 +105,7 @@ class PanelController extends Controller
                 'is_active' => true,
                 'users_unlimited' => false,
                 'max_users' => 5,
+                'storage_mb' => 250,
                 'price_monthly' => 0,
                 'price_yearly' => 0,
                 'sort' => max(1, (int) Panel::max('sort') + 1),
@@ -118,12 +119,21 @@ class PanelController extends Controller
 
     public function store(PanelRequest $request): RedirectResponse
     {
+        if (class_exists(\App\Modules\Media\Services\MediaService::class)) {
+            app(\App\Modules\Media\Services\MediaService::class)->ensureSchema();
+        }
+
         $data = $request->validated();
+        unset($data['storage_unlimited']);
+
         if (! Schema::hasColumn('panel_definitions', 'addon_features')) {
             unset($data['addon_features']);
         }
         if (! Schema::hasColumn('panel_definitions', 'month_discounts')) {
             unset($data['month_discounts']);
+        }
+        if (! Schema::hasColumn('panel_definitions', 'storage_mb')) {
+            unset($data['storage_mb']);
         }
 
         $panel = new Panel($data);
@@ -144,12 +154,21 @@ class PanelController extends Controller
 
     public function update(PanelRequest $request, Panel $panel): RedirectResponse
     {
+        if (class_exists(\App\Modules\Media\Services\MediaService::class)) {
+            app(\App\Modules\Media\Services\MediaService::class)->ensureSchema();
+        }
+
         $data = $request->validated();
+        unset($data['storage_unlimited']);
+
         if (! Schema::hasColumn('panel_definitions', 'addon_features')) {
             unset($data['addon_features']);
         }
         if (! Schema::hasColumn('panel_definitions', 'month_discounts')) {
             unset($data['month_discounts']);
+        }
+        if (! Schema::hasColumn('panel_definitions', 'storage_mb')) {
+            unset($data['storage_mb']);
         }
 
         $panel->fill($data);

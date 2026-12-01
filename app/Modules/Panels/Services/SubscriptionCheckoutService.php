@@ -447,7 +447,10 @@ final class SubscriptionCheckoutService
                         $isFirstPaidOrder
                     );
                 }
-            } catch (\Throwable) {
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Referral commission attribution failed: ' . $e->getMessage(), [
+                    'order_id' => $order->getKey(),
+                ]);
             }
         }
     }
