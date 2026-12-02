@@ -12,7 +12,7 @@ use Sazeh\Core\Http\Middleware\AuthorizePage;
 */
 Route::prefix(config('sazeh.panels.platform.prefix', 'admin') . '/coupons')
     ->name('admin.coupons.')
-    ->middleware(['web', 'sazeh', 'sazeh.can:panels.view'])
+    ->middleware(['web', 'sazeh', 'sazeh.can:panels.manage'])
     ->withoutMiddleware([AuthorizePage::class])
     ->group(function () {
         Route::get('/', [CouponController::class, 'index'])->name('index');

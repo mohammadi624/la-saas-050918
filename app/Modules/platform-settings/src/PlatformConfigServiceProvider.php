@@ -589,6 +589,18 @@ class PlatformConfigServiceProvider extends ServiceProvider
                 'file' => 'app/Modules/Media/MediaModule.php',
                 'class' => \App\Modules\Media\MediaModule::class,
             ],
+            'coupons' => [
+                'file' => 'app/Modules/Panels/CouponsModule.php',
+                'class' => \App\Modules\Panels\CouponsModule::class,
+            ],
+            'plugins' => [
+                'file' => 'app/Modules/Plugins/PluginsModule.php',
+                'class' => \App\Modules\Plugins\PluginsModule::class,
+            ],
+            'notifications' => [
+                'file' => 'app/Modules/Notifications/NotificationsModule.php',
+                'class' => \App\Modules\Notifications\NotificationsModule::class,
+            ],
         ];
     }
 

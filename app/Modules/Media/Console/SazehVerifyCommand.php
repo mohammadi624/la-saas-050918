@@ -46,6 +46,7 @@ class SazehVerifyCommand extends Command
             ['روتر هوشمند صفحه اصلی ریشه (/)', Route::has('sazeh.root.home')],
             ['سرویس مرکزی سئو (SeoManager + SitemapRegistry)', app()->bound(\Sazeh\Core\Seo\SeoManager::class) && app()->bound(\Sazeh\Core\Seo\SitemapRegistry::class)],
             ['روترهای پویا /robots.txt و /sitemap.xml', Route::has('sazeh.seo.robots') && Route::has('sazeh.seo.sitemap')],
+            ['ثبت صفحات منو در رجیستری ماژول‌ها (Coupons / Plugins / Notifications)', $this->areMenuPagesRegistered()],
         ];
 
         $hasError = false;
@@ -116,6 +117,30 @@ class SazehVerifyCommand extends Command
                 return false;
             }
             return app(\Sazeh\Core\Sms\SmsGateway::class) instanceof \App\Modules\Notifications\Services\SmsManager;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function areMenuPagesRegistered(): bool
+    {
+        try {
+            if (! class_exists(\Sazeh\Core\Modules\ModuleRegistry::class)
+                || ! app()->bound(\Sazeh\Core\Modules\ModuleRegistry::class)) {
+                return false;
+            }
+            $registry = app(\Sazeh\Core\Modules\ModuleRegistry::class);
+            foreach ([
+                'admin.coupons.index',
+                'admin.plugins.index',
+                'admin.notifications.index',
+                'sazeh.notifications.index',
+            ] as $routeName) {
+                if ($registry->page($routeName) === null) {
+                    return false;
+                }
+            }
+            return true;
         } catch (\Throwable) {
             return false;
         }

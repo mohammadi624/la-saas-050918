@@ -246,6 +246,10 @@ class SazehPilotCoreTest extends TestCase
         $this->assertTrue(Route::has('sazeh.media.upload'));
         $this->assertTrue(Route::has('admin.media.index'));
         $this->assertTrue(Route::has('admin.platform-config.index'));
+        $this->assertTrue(Route::has('admin.coupons.index'));
+        $this->assertTrue(Route::has('admin.plugins.index'));
+        $this->assertTrue(Route::has('admin.notifications.index'));
+        $this->assertTrue(Route::has('sazeh.notifications.index'));
 
         if (class_exists(\Sazeh\Core\Modules\ModuleRegistry::class)
             && app()->bound(\Sazeh\Core\Modules\ModuleRegistry::class)) {
@@ -256,6 +260,13 @@ class SazehPilotCoreTest extends TestCase
             $this->assertArrayHasKey('label', $catalog['media.view']);
             if (method_exists($registry, 'pages')) {
                 $this->assertIsArray($registry->pages());
+                $this->assertNotNull($registry->page('admin.coupons.index'));
+                $this->assertNotNull($registry->page('admin.plugins.index'));
+                $this->assertNotNull($registry->page('admin.notifications.index'));
+                $this->assertNotNull($registry->page('sazeh.notifications.index'));
+                $this->assertSame('panels.manage', $registry->page('admin.coupons.index')['permission'] ?? null);
+                $this->assertSame('platform-config.view', $registry->page('admin.plugins.index')['permission'] ?? null);
+                $this->assertSame('platform-config.view', $registry->page('admin.notifications.index')['permission'] ?? null);
             } elseif (method_exists($registry, 'allPages')) {
                 $this->assertIsArray($registry->allPages());
             }
