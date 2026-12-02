@@ -58,6 +58,10 @@ class PlatformConfigServiceProvider extends ServiceProvider
             'packages/sazeh-core/src/Http/Middleware/EnsureActiveSubscription.php' => \Sazeh\Core\Http\Middleware\EnsureActiveSubscription::class,
             'app/Modules/Panels/Services/CouponService.php' => \App\Modules\Panels\Services\CouponService::class,
             'app/Modules/Panels/Services/UnifiedCheckoutService.php' => \App\Modules\Panels\Services\UnifiedCheckoutService::class,
+            'packages/sazeh-core/src/Seo/SeoManager.php' => \Sazeh\Core\Seo\SeoManager::class,
+            'packages/sazeh-core/src/Seo/SitemapRegistry.php' => \Sazeh\Core\Seo\SitemapRegistry::class,
+            'packages/sazeh-core/src/Http/Middleware/ApplySeoHeaders.php' => \Sazeh\Core\Http\Middleware\ApplySeoHeaders::class,
+            'app/Modules/Seo/Http/Controllers/SeoController.php' => \App\Modules\Seo\Http\Controllers\SeoController::class,
             'packages/sazeh-core/src/Plugins/PluginManifestService.php' => \Sazeh\Core\Plugins\PluginManifestService::class,
             'packages/sazeh-core/src/Plugins/HomeResolverService.php' => \Sazeh\Core\Plugins\HomeResolverService::class,
             'app/Modules/Plugins/Http/Controllers/HomeController.php' => \App\Modules\Plugins\Http\Controllers\HomeController::class,
@@ -86,6 +90,14 @@ class PlatformConfigServiceProvider extends ServiceProvider
         if (class_exists(\Sazeh\Core\Plugins\PluginManifestService::class)
             && ! $this->app->bound(\Sazeh\Core\Plugins\PluginManifestService::class)) {
             $this->app->singleton(\Sazeh\Core\Plugins\PluginManifestService::class);
+        }
+        if (class_exists(\Sazeh\Core\Seo\SitemapRegistry::class)
+            && ! $this->app->bound(\Sazeh\Core\Seo\SitemapRegistry::class)) {
+            $this->app->singleton(\Sazeh\Core\Seo\SitemapRegistry::class);
+        }
+        if (class_exists(\Sazeh\Core\Seo\SeoManager::class)
+            && ! $this->app->bound(\Sazeh\Core\Seo\SeoManager::class)) {
+            $this->app->scoped(\Sazeh\Core\Seo\SeoManager::class);
         }
         if (class_exists(\Sazeh\Core\Plugins\HomeResolverService::class)
             && ! $this->app->bound(\Sazeh\Core\Plugins\HomeResolverService::class)) {
@@ -822,6 +834,10 @@ class PlatformConfigServiceProvider extends ServiceProvider
     {
         foreach ([
             'packages/sazeh-core/src/Plugins/DomainPluginRegistry.php' => \Sazeh\Core\Plugins\DomainPluginRegistry::class,
+            'packages/sazeh-core/src/Seo/SeoManager.php' => \Sazeh\Core\Seo\SeoManager::class,
+            'packages/sazeh-core/src/Seo/SitemapRegistry.php' => \Sazeh\Core\Seo\SitemapRegistry::class,
+            'packages/sazeh-core/src/Http/Middleware/ApplySeoHeaders.php' => \Sazeh\Core\Http\Middleware\ApplySeoHeaders::class,
+            'app/Modules/Seo/Http/Controllers/SeoController.php' => \App\Modules\Seo\Http\Controllers\SeoController::class,
             'packages/sazeh-core/src/Plugins/PluginManifestService.php' => \Sazeh\Core\Plugins\PluginManifestService::class,
             'packages/sazeh-core/src/Plugins/HomeResolverService.php' => \Sazeh\Core\Plugins\HomeResolverService::class,
             'app/Modules/Plugins/Http/Controllers/HomeController.php' => \App\Modules\Plugins\Http\Controllers\HomeController::class,
@@ -862,6 +878,14 @@ class PlatformConfigServiceProvider extends ServiceProvider
             && ! $this->app->bound(\Sazeh\Core\Plugins\PluginManifestService::class)) {
             $this->app->singleton(\Sazeh\Core\Plugins\PluginManifestService::class);
         }
+        if (class_exists(\Sazeh\Core\Seo\SitemapRegistry::class)
+            && ! $this->app->bound(\Sazeh\Core\Seo\SitemapRegistry::class)) {
+            $this->app->singleton(\Sazeh\Core\Seo\SitemapRegistry::class);
+        }
+        if (class_exists(\Sazeh\Core\Seo\SeoManager::class)
+            && ! $this->app->bound(\Sazeh\Core\Seo\SeoManager::class)) {
+            $this->app->scoped(\Sazeh\Core\Seo\SeoManager::class);
+        }
         if (class_exists(\Sazeh\Core\Plugins\HomeResolverService::class)
             && ! $this->app->bound(\Sazeh\Core\Plugins\HomeResolverService::class)) {
             $this->app->singleton(\Sazeh\Core\Plugins\HomeResolverService::class);
@@ -873,6 +897,26 @@ class PlatformConfigServiceProvider extends ServiceProvider
                     'sazeh.subscribed',
                     \Sazeh\Core\Http\Middleware\EnsureActiveSubscription::class
                 );
+            }
+            if (class_exists(\Sazeh\Core\Http\Middleware\ApplySeoHeaders::class)) {
+                $seoMw = \Sazeh\Core\Http\Middleware\ApplySeoHeaders::class;
+                if ($this->app->bound('router')) {
+                    $this->app['router']->pushMiddlewareToGroup('web', $seoMw);
+                }
+                $attachToKernel = static function ($kernel) use ($seoMw): void {
+                    if (is_object($kernel)) {
+                        if (method_exists($kernel, 'appendMiddlewareToGroup')) {
+                            $kernel->appendMiddlewareToGroup('web', $seoMw);
+                        }
+                        if (method_exists($kernel, 'pushMiddleware')) {
+                            $kernel->pushMiddleware($seoMw);
+                        }
+                    }
+                };
+                $this->app->afterResolving(\Illuminate\Contracts\Http\Kernel::class, $attachToKernel);
+                if ($this->app->resolved(\Illuminate\Contracts\Http\Kernel::class)) {
+                    $attachToKernel($this->app->make(\Illuminate\Contracts\Http\Kernel::class));
+                }
             }
         } catch (\Throwable) {
         }
@@ -901,6 +945,10 @@ class PlatformConfigServiceProvider extends ServiceProvider
         $pluginRoutes = base_path('app/Modules/Plugins/routes.php');
         if (file_exists($pluginRoutes) && ! \Illuminate\Support\Facades\Route::has('admin.plugins.index')) {
             $this->loadRoutesFrom($pluginRoutes);
+        }
+        $seoRoutes = base_path('app/Modules/Seo/routes.php');
+        if (file_exists($seoRoutes) && ! \Illuminate\Support\Facades\Route::has('sazeh.seo.robots')) {
+            $this->loadRoutesFrom($seoRoutes);
         }
 
         if ($this->app->runningInConsole()) {
@@ -1602,6 +1650,24 @@ class PlatformConfigServiceProvider extends ServiceProvider
                 ];
             }
             $groups['notifications']['fields'] = $nfFields;
+        }
+        if (isset($groups['storage']['fields']) && is_array($groups['storage']['fields'])) {
+            if (! isset($groups['storage']['fields']['seo_keywords'])) {
+                $groups['storage']['fields']['seo_keywords'] = [
+                    'label' => 'کلمات کلیدی پیش‌فرض (Meta Keywords)',
+                    'type' => 'text',
+                    'default' => '',
+                    'description' => 'کلمات کلیدی اصلی سایت جداشده با ویرگول برای صفحات عمومی.',
+                ];
+            }
+            if (! isset($groups['storage']['fields']['seo_default_image'])) {
+                $groups['storage']['fields']['seo_default_image'] = [
+                    'label' => 'تصویر پیش‌فرض اشتراک‌گذاری (OG Image URL)',
+                    'type' => 'text',
+                    'default' => '',
+                    'description' => 'نشانی تصویر استاندارد (1200x630) برای نمایش در پیش‌نمایش شبکه‌های اجتماعی.',
+                ];
+            }
         }
         config(['platform-config.groups' => $groups]);
     }

@@ -177,6 +177,14 @@ class {$studly}ServiceProvider extends ServiceProvider
         if (file_exists(\$routesFile) && ! Route::has('{$key}.home')) {
             \$this->loadRoutesFrom(\$routesFile);
         }
+
+        if (\$this->app->bound(\Sazeh\Core\Seo\SitemapRegistry::class)) {
+            \$this->app->make(\Sazeh\Core\Seo\SitemapRegistry::class)->registerProvider('{$key}', static function (): array {
+                return Route::has('{$key}.home')
+                    ? [['loc' => route('{$key}.home'), 'changefreq' => 'daily', 'priority' => '0.9']]
+                    : [];
+            });
+        }
     }
 }
 PHP;
@@ -269,12 +277,18 @@ use Sazeh\Core\Contracts\PlatformSettingsContract;
 
 class {$studly}Controller extends Controller
 {
-    public function home(PlatformSettingsContract \$settings, \Sazeh\Core\Plugins\PluginManifestService \$manifests): View
-    {
+    public function home(
+        PlatformSettingsContract \$settings,
+        \Sazeh\Core\Plugins\PluginManifestService \$manifests,
+        \Sazeh\Core\Seo\SeoManager \$seo
+    ): View {
         if (! \$manifests->isActive('{$key}')) {
             abort(404);
         }
         \$enabled = filter_var(\$settings->get('plugin_{$key}', 'enabled', true), FILTER_VALIDATE_BOOLEAN);
+        \$seo->setTitle('{$title}')
+            ->setDescription('صفحه اختصاصی {$title} — پیکربندی‌شده روی هسته سئوی سازه')
+            ->setCanonicalIfEmpty(url('/p/{$slug}'));
 
         return view('plugin_{$key}::home', [
             'title' => '{$title}',
@@ -368,6 +382,7 @@ PHP;
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{{ \$title }}</title>
+    @include('sazeh::partials.seo')
     <style>
         body{font-family:tahoma,sans-serif;background:#f8fafc;color:#0f172a;margin:0;padding:32px}
         .box{max-width:760px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;box-shadow:0 10px 25px rgba(15,23,42,.05)}

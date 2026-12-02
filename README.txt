@@ -110,3 +110,31 @@
    php artisan sazeh:verify
    php artisan sazeh:commissions:release
    php artisan test --filter=SazehPilotCoreTest
+
+===============================================================================
+بخش ۱۲ (زیرساخت کامل سئو: SeoManager، متاتگ‌ها، Sitemap پویا، Robots و اسکیما):
+===============================================================================
+۱. سرویس متمرکز سئو و تگ‌های شبکه‌های اجتماعی (SeoManager):
+   - packages/sazeh-core/src/Seo/SeoManager.php و packages/sazeh-core/resources/views/partials/seo.blade.php:
+     تولید خودکار title، meta description (متصل به default_meta در تنظیمات پلتفرم)، keywords، canonical،
+     robots، favicon، OpenGraph (og:title, og:description, og:image, og:url, og:locale=fa_IR)،
+     Twitter Card و اسکیمای JSON-LD (Organization + WebSite + اسکیمای اختصاصی هر صفحه).
+
+۲. حفاظت خودکار پنل‌ها و صفحات خصوصی (noindex / X-Robots-Tag):
+   - میان‌افزار ApplySeoHeaders روی گروه web و متاتگ noindex, nofollow روی layoutهای داشبورد،
+     پورتال مشتری عمومی، ورود و ثبت‌نام.
+
+۳. نقشه سایت و robots.txt پویا متصل به تنظیمات پلتفرم:
+   - packages/sazeh-core/src/Seo/SitemapRegistry.php و app/Modules/Seo/Http/Controllers/SeoController.php:
+     ساخت خودکار /sitemap.xml و /robots.txt متصل به گزینه‌های allow_indexing و auto_sitemap
+     در بخش «۹. ذخیره‌سازی و SEO» (همراه با فیلدهای جدید seo_keywords و seo_default_image).
+   - رندر مستقیم صفحه اول افزونه فعال روی ریشه (/) با وضعیت ۲۰۰ و canonical یکتا بدون ریدایرکت ۳۰۲.
+   - نکته ویندوز: اگر فایل استاتیک public/robots.txt از نصب اولیه لاراول باقی مانده، برای فعال‌شدن
+     نسخه داینامیک آن را حذف کنید: del public\robots.txt
+
+دستورات تکمیلی تایید:
+   php artisan route:clear
+   php artisan view:clear
+   php artisan optimize:clear
+   php artisan sazeh:verify
+   php artisan test --filter=SazehPilotCoreTest

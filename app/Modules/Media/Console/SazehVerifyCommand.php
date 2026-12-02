@@ -44,6 +44,8 @@ class SazehVerifyCommand extends Command
             ['سرویس وضعیت افزونه‌ها (PluginManifestService)', app()->bound(\Sazeh\Core\Plugins\PluginManifestService::class)],
             ['روتر تغییر وضعیت افزونه (/admin/plugins/{key}/toggle)', Route::has('admin.plugins.toggle')],
             ['روتر هوشمند صفحه اصلی ریشه (/)', Route::has('sazeh.root.home')],
+            ['سرویس مرکزی سئو (SeoManager + SitemapRegistry)', app()->bound(\Sazeh\Core\Seo\SeoManager::class) && app()->bound(\Sazeh\Core\Seo\SitemapRegistry::class)],
+            ['روترهای پویا /robots.txt و /sitemap.xml', Route::has('sazeh.seo.robots') && Route::has('sazeh.seo.sitemap')],
         ];
 
         $hasError = false;
@@ -57,6 +59,9 @@ class SazehVerifyCommand extends Command
         }
 
         $qStats = $mediaService->getQueueStats();
+        if (file_exists(public_path('robots.txt'))) {
+            $this->warn('[NOTE] فایل استاتیک public/robots.txt وجود دارد و مانع اجرای نسخه داینامیک می‌شود؛ برای فعال‌شدن کنترل از تنظیمات، آن را حذف کنید.');
+        }
         $this->line('Queue connection: ' . $qStats['connection'] . ' | Pending jobs: ' . $qStats['pending'] . ' | Failed: ' . $qStats['failed']);
 
         return $hasError ? self::FAILURE : self::SUCCESS;

@@ -133,6 +133,37 @@ class SazehPilotCoreTest extends TestCase
                 $table->string('group_name', 64);
                 $table->string('setting_key', 120);
                 $table->longText('setting_value')->nullable();
+                $table->string('setting_type', 32)->default('string');
+                $table->boolean('is_encrypted')->default(false);
+                $table->text('description')->nullable();
+                $table->timestamps();
+            });
+        } else {
+            Schema::table('platform_settings', function (Blueprint $table) {
+                if (!Schema::hasColumn('platform_settings', 'setting_type')) {
+                    $table->string('setting_type', 32)->default('string');
+                }
+                if (!Schema::hasColumn('platform_settings', 'is_encrypted')) {
+                    $table->boolean('is_encrypted')->default(false);
+                }
+                if (!Schema::hasColumn('platform_settings', 'description')) {
+                    $table->text('description')->nullable();
+                }
+            });
+        }
+
+        if (!Schema::hasTable('setting_audit_logs')) {
+            Schema::create('setting_audit_logs', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('actor_id')->nullable();
+                $table->string('actor_role', 64)->nullable();
+                $table->string('ip_address', 64)->nullable();
+                $table->string('scope', 32)->default('platform');
+                $table->string('group_name', 64);
+                $table->string('setting_key', 120);
+                $table->string('old_value_masked', 255)->nullable();
+                $table->string('new_value_masked', 255)->nullable();
+                $table->text('reason')->nullable();
                 $table->timestamps();
             });
         }
@@ -807,7 +838,7 @@ class SazehPilotCoreTest extends TestCase
 
             // هنگامی که افزونه فعال و دارای homeRoute باشد و حالت خودکار انتخاب شده باشد، روت '/' به آن هدایت می‌کند
             if ($homeResolver->activePlugin()?->key() === 'pilot_test_domain') {
-                $this->get('/')->assertStatus(302);
+                $this->get('/')->assertStatus(200);
             }
 
             // پس از غیرفعال‌سازی در core_plugin_manifests، افزونه از تنظیمات و ریشه حذف شده و صفحه فرود 200 برمی‌گردد
@@ -863,6 +894,100 @@ class SazehPilotCoreTest extends TestCase
         } finally {
             if (is_dir($dir)) {
                 \Illuminate\Support\Facades\File::deleteDirectory($dir);
+            }
+        }
+    }
+
+    public function test_seo_manager_dynamic_sitemap_robots_and_noindex_headers(): void
+    {
+        /** @var \Sazeh\Core\Seo\SeoManager $seo */
+        $seo = app(\Sazeh\Core\Seo\SeoManager::class);
+        $this->assertTrue($seo->isPrivatePath('admin/platform-config'));
+        $this->assertTrue($seo->isPrivatePath('panel/members'));
+        $this->assertTrue($seo->isPrivatePath('login'));
+        $this->assertFalse($seo->isPrivatePath('p/real-estate'));
+
+        /** @var \Sazeh\Core\Seo\SitemapRegistry $sitemap */
+        $sitemap = app(\Sazeh\Core\Seo\SitemapRegistry::class);
+        $sitemap->registerProvider('pilot_seo_test', static fn () => [
+            ['loc' => url('/p/pilot-seo-sample'), 'changefreq' => 'daily', 'priority' => '0.8'],
+        ]);
+
+        // بررسی هدر noindex روی صفحات خصوصی احراز هویت
+        $loginResp = $this->get('/login');
+        $loginResp->assertHeader('X-Robots-Tag', 'noindex, nofollow');
+
+        // بررسی خروجی کنترلر robots.txt و sitemap.xml (مستقل از وجود فایل استاتیک public/robots.txt)
+        $prevIndexing = null;
+        $prevSitemap = null;
+        $hadIndexingRow = false;
+        $hadSitemapRow = false;
+        try {
+            if (Schema::hasTable('platform_settings')) {
+                $existingIdx = DB::table('platform_settings')
+                    ->where('scope', 'platform')->whereNull('scope_id')
+                    ->where('group_name', 'storage')->where('setting_key', 'allow_indexing')
+                    ->first();
+                $hadIndexingRow = $existingIdx !== null;
+                $prevIndexing = $existingIdx?->setting_value;
+
+                $existingMap = DB::table('platform_settings')
+                    ->where('scope', 'platform')->whereNull('scope_id')
+                    ->where('group_name', 'storage')->where('setting_key', 'auto_sitemap')
+                    ->first();
+                $hadSitemapRow = $existingMap !== null;
+                $prevSitemap = $existingMap?->setting_value;
+
+                /** @var \Saas\PlatformConfig\Services\SettingsService $settingsSvc */
+                $settingsSvc = app(\Saas\PlatformConfig\Services\SettingsService::class);
+                $settingsSvc->set('storage', 'allow_indexing', true, \Saas\PlatformConfig\Enums\SettingType::BOOLEAN);
+                $settingsSvc->set('storage', 'auto_sitemap', true, \Saas\PlatformConfig\Enums\SettingType::BOOLEAN);
+
+                $robotsResp = $this->get(route('sazeh.seo.robots'));
+                $robotsResp->assertStatus(200);
+                $robotsResp->assertSee('Allow: /', false);
+                $robotsResp->assertSee('Disallow: /admin', false);
+                $robotsResp->assertSee('Sitemap:', false);
+
+                $mapResp = $this->get(route('sazeh.seo.sitemap'));
+                $mapResp->assertStatus(200);
+                $mapResp->assertSee('<urlset', false);
+                $mapResp->assertSee('/p/pilot-seo-sample', false);
+
+                // بررسی تاثیر خاموش کردن allow_indexing
+                $settingsSvc->set('storage', 'allow_indexing', false, \Saas\PlatformConfig\Enums\SettingType::BOOLEAN);
+                $robotsOff = $this->get(route('sazeh.seo.robots'));
+                $robotsOff->assertStatus(200);
+                $robotsOff->assertSee('Disallow: /', false);
+                $this->get(route('sazeh.seo.sitemap'))->assertStatus(404);
+            }
+        } finally {
+            if (Schema::hasTable('platform_settings')) {
+                if ($hadIndexingRow) {
+                    DB::table('platform_settings')
+                        ->where('scope', 'platform')->whereNull('scope_id')
+                        ->where('group_name', 'storage')->where('setting_key', 'allow_indexing')
+                        ->update(['setting_value' => $prevIndexing]);
+                } else {
+                    DB::table('platform_settings')
+                        ->where('scope', 'platform')->whereNull('scope_id')
+                        ->where('group_name', 'storage')->where('setting_key', 'allow_indexing')
+                        ->delete();
+                }
+                if ($hadSitemapRow) {
+                    DB::table('platform_settings')
+                        ->where('scope', 'platform')->whereNull('scope_id')
+                        ->where('group_name', 'storage')->where('setting_key', 'auto_sitemap')
+                        ->update(['setting_value' => $prevSitemap]);
+                } else {
+                    DB::table('platform_settings')
+                        ->where('scope', 'platform')->whereNull('scope_id')
+                        ->where('group_name', 'storage')->where('setting_key', 'auto_sitemap')
+                        ->delete();
+                }
+                $cachePrefix = config('platform-config.cache_prefix', 'saas_platform_config');
+                \Illuminate\Support\Facades\Cache::forget("{$cachePrefix}:platform:global:storage:allow_indexing");
+                \Illuminate\Support\Facades\Cache::forget("{$cachePrefix}:platform:global:storage:auto_sitemap");
             }
         }
     }
