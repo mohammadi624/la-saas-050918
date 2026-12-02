@@ -712,4 +712,158 @@ class SazehPilotCoreTest extends TestCase
             DB::table('core_plans')->where('id', $planId)->delete();
         }
     }
+
+    public function test_sms_manager_notification_center_and_expiry_command(): void
+    {
+        /** @var \App\Modules\Notifications\Services\SmsManager $sms */
+        $sms = app(\Sazeh\Core\Sms\SmsGateway::class);
+        $this->assertInstanceOf(\App\Modules\Notifications\Services\SmsManager::class, $sms);
+
+        $this->assertSame('09123456789', $sms->normalizeMobile('+98 912-345-6789'));
+        $this->assertSame('09123456789', $sms->normalizeMobile('۰۹۱۲۳۴۵۶۷۸۹'));
+
+        /** @var \App\Modules\Notifications\Services\NotificationService $notifications */
+        $notifications = app(\App\Modules\Notifications\Services\NotificationService::class);
+        $notifications->ensureSchema();
+
+        $userId = DB::table('users')->insertGetId([
+            'name' => 'کاربر اعلان تست',
+            'mobile' => '09' . random_int(100000000, 999999999),
+            'password' => bcrypt('Secret#12345'),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        try {
+            $res = $notifications->notifyUser(
+                $userId,
+                'test.notification',
+                'عنوان تست اعلان',
+                'متن اعلان و پیامک آزمایشی',
+                ['channels' => ['in_app', 'sms'], 'force' => true]
+            );
+
+            $this->assertTrue((bool) ($res['in_app']['ok'] ?? false));
+            $this->assertTrue((bool) ($res['sms']['ok'] ?? false));
+            $this->assertSame(1, $notifications->unreadCountForUser($userId));
+
+            $item = $notifications->forUser($userId, 5)->first();
+            $this->assertNotNull($item);
+            $this->assertTrue($notifications->markAsRead((int) $item->id, $userId));
+            $this->assertSame(0, $notifications->unreadCountForUser($userId));
+
+            $this->artisan('sazeh:subscriptions:notify-expiring', ['--days' => 3])->assertExitCode(0);
+        } finally {
+            DB::table('core_notification_logs')->where('user_id', $userId)->delete();
+            DB::table('users')->where('id', $userId)->delete();
+        }
+    }
+
+    public function test_domain_plugin_settings_merge_and_home_resolver(): void
+    {
+        /** @var \Sazeh\Core\Plugins\DomainPluginRegistry $registry */
+        $registry = app(\Sazeh\Core\Plugins\DomainPluginRegistry::class);
+
+        $plugin = new class implements \Sazeh\Core\Contracts\DomainPluginContract {
+            public function key(): string { return 'pilot_test_domain'; }
+            public function supportedModes(): array { return ['saas_multi_tenant', 'marketplace']; }
+            public function homeRoute(): ?string { return 'sazeh.login'; }
+            public function settingsSchema(): array {
+                return [
+                    'label' => 'تنظیمات افزونه تست پایلوت',
+                    'fields' => [
+                        'enabled' => ['label' => 'فعال', 'type' => 'toggle', 'default' => true],
+                    ],
+                ];
+            }
+            public function publicActorRoles(): array { return ['buyer']; }
+            public function billableFeatures(): array { return ['pilot_quota' => 'سهمیه تست']; }
+            public function payableTypes(): array { return ['pilot_order' => 'سفارش تست']; }
+            public function domainEvents(): array { return ['pilot.created']; }
+        };
+
+        $prevGroups = config('platform-config.groups');
+        try {
+            $registry->register($plugin);
+            \Saas\PlatformConfig\PlatformConfigServiceProvider::syncPluginsToPlatformConfig();
+
+            $mergedGroup = config('platform-config.groups.plugin_pilot_test_domain');
+            $this->assertIsArray($mergedGroup);
+            $this->assertSame('تنظیمات افزونه تست پایلوت', $mergedGroup['label'] ?? null);
+
+            $homeOpts = config('platform-config.groups.operating_mode.fields.active_home_module.options', []);
+            $this->assertArrayHasKey('plugin:pilot_test_domain', $homeOpts);
+
+            /** @var \Sazeh\Core\Plugins\HomeResolverService $homeResolver */
+            $homeResolver = app(\Sazeh\Core\Plugins\HomeResolverService::class);
+            $this->assertNotEmpty($homeResolver->resolveUrl());
+
+            // بررسی جدول core_plugin_manifests، غیرفعال‌سازی افزونه و واکنش روت ریشه (/)
+            /** @var \Sazeh\Core\Plugins\PluginManifestService $manifests */
+            $manifests = app(\Sazeh\Core\Plugins\PluginManifestService::class);
+            $manifests->syncFromRegistry($registry);
+            $this->assertTrue(Schema::hasTable('core_plugin_manifests'));
+            $this->assertTrue($manifests->isActive('pilot_test_domain'));
+
+            // هنگامی که افزونه فعال و دارای homeRoute باشد و حالت خودکار انتخاب شده باشد، روت '/' به آن هدایت می‌کند
+            if ($homeResolver->activePlugin()?->key() === 'pilot_test_domain') {
+                $this->get('/')->assertStatus(302);
+            }
+
+            // پس از غیرفعال‌سازی در core_plugin_manifests، افزونه از تنظیمات و ریشه حذف شده و صفحه فرود 200 برمی‌گردد
+            $manifests->setActive('pilot_test_domain', false);
+            $this->assertFalse($manifests->isActive('pilot_test_domain'));
+            $this->assertArrayNotHasKey('pilot_test_domain', $registry->active());
+            $this->assertNull(config('platform-config.groups.plugin_pilot_test_domain'));
+
+            if ($homeResolver->configuredProviderKey() === 'auto_discovered_plugin'
+                && $homeResolver->activePlugin() === null) {
+                $this->get('/')->assertStatus(200);
+            }
+        } finally {
+            $registry->unregister('pilot_test_domain');
+            if (Schema::hasTable('core_plugin_manifests')) {
+                DB::table('core_plugin_manifests')->where('plugin_key', 'pilot_test_domain')->delete();
+            }
+            if (app()->bound(\Sazeh\Core\Plugins\PluginManifestService::class)) {
+                app(\Sazeh\Core\Plugins\PluginManifestService::class)->flushCache();
+            }
+            config(['platform-config.groups' => $prevGroups]);
+        }
+    }
+
+    public function test_make_plugin_command_generates_valid_scaffold_and_cleans_up(): void
+    {
+        $dir = base_path('app/Plugins/PilotScaffoldTmp');
+        try {
+            $this->artisan('sazeh:make-plugin', [
+                'name' => 'PilotScaffoldTmp',
+                '--title' => 'تست ژنراتور افزونه',
+                '--force' => true,
+            ])->assertExitCode(0);
+
+            $this->assertFileExists($dir . '/PilotScaffoldTmpPlugin.php');
+            $this->assertFileExists($dir . '/PilotScaffoldTmpServiceProvider.php');
+            $this->assertFileExists($dir . '/Models/SamplePayableItem.php');
+            $this->assertFileExists($dir . '/Http/Controllers/PilotScaffoldTmpController.php');
+            $this->assertFileExists($dir . '/routes.php');
+            $this->assertFileExists($dir . '/views/home.blade.php');
+            $this->assertFileExists($dir . '/views/workspace.blade.php');
+
+            require_once $dir . '/PilotScaffoldTmpPlugin.php';
+            require_once $dir . '/Models/SamplePayableItem.php';
+
+            $pluginObj = new \App\Plugins\PilotScaffoldTmp\PilotScaffoldTmpPlugin();
+            $this->assertInstanceOf(\Sazeh\Core\Contracts\DomainPluginContract::class, $pluginObj);
+            $this->assertSame('pilot_scaffold_tmp', $pluginObj->key());
+
+            $payableObj = new \App\Plugins\PilotScaffoldTmp\Models\SamplePayableItem('tmp-1', null, null, 25000);
+            $this->assertInstanceOf(\Sazeh\Core\Contracts\PayableContract::class, $payableObj);
+            $this->assertSame(25000, $payableObj->grossAmountMinor());
+        } finally {
+            if (is_dir($dir)) {
+                \Illuminate\Support\Facades\File::deleteDirectory($dir);
+            }
+        }
+    }
 }

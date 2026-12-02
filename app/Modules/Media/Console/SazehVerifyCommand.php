@@ -35,6 +35,15 @@ class SazehVerifyCommand extends Command
             ['روتر مدیریت کدهای تخفیف (/admin/coupons)', Route::has('admin.coupons.index')],
             ['روتر بازگشت پرداخت یکپارچه (/panels/unified/callback)', Route::has('panels.unified.callback')],
             ['میان‌افزار وضعیت اشتراک (sazeh.subscribed)', $this->hasSubscribedMiddleware()],
+            ['اتصال درگاه پیامک هسته به SmsManager', $this->isSmsManagerActive()],
+            ['سرویس مرکز اعلان‌ها (NotificationService)', app()->bound(\App\Modules\Notifications\Services\NotificationService::class)],
+            ['سرویس صفحه اصلی پلاگین‌ها (HomeResolverService)', app()->bound(\Sazeh\Core\Plugins\HomeResolverService::class)],
+            ['روتر مدیریت اعلان‌ها (/admin/notifications)', Route::has('admin.notifications.index')],
+            ['روتر صندوق اعلان کاربر (/notifications)', Route::has('sazeh.notifications.index')],
+            ['روتر مدیریت افزونه‌های دامنه (/admin/plugins)', Route::has('admin.plugins.index')],
+            ['سرویس وضعیت افزونه‌ها (PluginManifestService)', app()->bound(\Sazeh\Core\Plugins\PluginManifestService::class)],
+            ['روتر تغییر وضعیت افزونه (/admin/plugins/{key}/toggle)', Route::has('admin.plugins.toggle')],
+            ['روتر هوشمند صفحه اصلی ریشه (/)', Route::has('sazeh.root.home')],
         ];
 
         $hasError = false;
@@ -93,5 +102,17 @@ class SazehVerifyCommand extends Command
         } catch (\Throwable) {
         }
         return false;
+    }
+
+    private function isSmsManagerActive(): bool
+    {
+        try {
+            if (! interface_exists(\Sazeh\Core\Sms\SmsGateway::class)) {
+                return false;
+            }
+            return app(\Sazeh\Core\Sms\SmsGateway::class) instanceof \App\Modules\Notifications\Services\SmsManager;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 }

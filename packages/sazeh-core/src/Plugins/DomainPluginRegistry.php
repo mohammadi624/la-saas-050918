@@ -50,6 +50,19 @@ final class DomainPluginRegistry
         return $this->plugins;
     }
 
+    /** @return array<string, DomainPluginContract> */
+    public function active(): array
+    {
+        $out = [];
+        foreach ($this->plugins as $key => $plugin) {
+            if ($this->isPluginActive($key)) {
+                $out[$key] = $plugin;
+            }
+        }
+
+        return $out;
+    }
+
     public function get(string $key): ?DomainPluginContract
     {
         return $this->plugins[trim($key)] ?? null;
@@ -60,6 +73,13 @@ final class DomainPluginRegistry
         return isset($this->plugins[trim($key)]);
     }
 
+    public function unregister(string $key): self
+    {
+        unset($this->plugins[trim($key)]);
+
+        return $this;
+    }
+
     /** @return array<int, string> */
     public function keys(): array
     {
@@ -67,14 +87,14 @@ final class DomainPluginRegistry
     }
 
     /**
-     * افزونه‌هایی که از حالت بهره‌برداری فعلی پشتیبانی می‌کنند
+     * افزونه‌های فعال که از حالت بهره‌برداری فعلی پشتیبانی می‌کنند
      *
      * @return array<string, DomainPluginContract>
      */
     public function forMode(string $mode): array
     {
         $out = [];
-        foreach ($this->plugins as $key => $plugin) {
+        foreach ($this->active() as $key => $plugin) {
             $modes = $plugin->supportedModes();
             if ($modes === [] || in_array($mode, $modes, true)) {
                 $out[$key] = $plugin;
@@ -85,14 +105,14 @@ final class DomainPluginRegistry
     }
 
     /**
-     * فهرست تجمیعی قابلیت‌های قابل فروش همه افزونه‌ها برای ماژول Panels
+     * فهرست تجمیعی قابلیت‌های قابل فروش افزونه‌های فعال برای ماژول Panels
      *
      * @return array<string, array<string, mixed>>
      */
     public function allBillableFeatures(): array
     {
         $out = [];
-        foreach ($this->plugins as $key => $plugin) {
+        foreach ($this->active() as $key => $plugin) {
             foreach ($plugin->billableFeatures() as $featureKey => $meta) {
                 if (is_string($meta)) {
                     $out[(string) $featureKey] = ['key' => (string) $featureKey, 'label' => $meta, 'plugin' => $key];
@@ -107,14 +127,14 @@ final class DomainPluginRegistry
     }
 
     /**
-     * اسکیمای تب‌های تنظیمات همه افزونه‌ها جهت نمایش در platform-settings
+     * اسکیمای تب‌های تنظیمات افزونه‌های فعال جهت نمایش در platform-settings
      *
      * @return array<string, array<string, mixed>>
      */
     public function allSettingsSchemas(): array
     {
         $out = [];
-        foreach ($this->plugins as $key => $plugin) {
+        foreach ($this->active() as $key => $plugin) {
             $schema = $plugin->settingsSchema();
             if ($schema !== []) {
                 $out[$key] = $schema;
@@ -125,14 +145,14 @@ final class DomainPluginRegistry
     }
 
     /**
-     * تمام موضوعات قابل پرداخت ثبت‌شده توسط افزونه‌ها
+     * تمام موضوعات قابل پرداخت ثبت‌شده توسط افزونه‌های فعال
      *
      * @return array<string, mixed>
      */
     public function allPayableTypes(): array
     {
         $out = [];
-        foreach ($this->plugins as $key => $plugin) {
+        foreach ($this->active() as $key => $plugin) {
             foreach ($plugin->payableTypes() as $typeKey => $meta) {
                 if (is_string($meta) && is_int($typeKey)) {
                     $out[$meta] = ['type' => $meta, 'plugin' => $key];
@@ -148,14 +168,14 @@ final class DomainPluginRegistry
     }
 
     /**
-     * نقش‌های عمومی ثبت‌شده توسط افزونه‌ها
+     * نقش‌های عمومی ثبت‌شده توسط افزونه‌های فعال
      *
      * @return array<string, mixed>
      */
     public function allPublicActorRoles(): array
     {
         $out = [];
-        foreach ($this->plugins as $key => $plugin) {
+        foreach ($this->active() as $key => $plugin) {
             foreach ($plugin->publicActorRoles() as $roleKey => $meta) {
                 if (is_string($meta) && is_int($roleKey)) {
                     $out[$meta] = ['key' => $meta, 'plugin' => $key];
@@ -169,14 +189,14 @@ final class DomainPluginRegistry
     }
 
     /**
-     * رویدادهای دامنه تمام افزونه‌ها
+     * رویدادهای دامنه تمام افزونه‌های فعال
      *
      * @return array<string, array<int|string, mixed>>
      */
     public function allDomainEvents(): array
     {
         $out = [];
-        foreach ($this->plugins as $key => $plugin) {
+        foreach ($this->active() as $key => $plugin) {
             $events = $plugin->domainEvents();
             if ($events !== []) {
                 $out[$key] = $events;
@@ -188,13 +208,15 @@ final class DomainPluginRegistry
 
     public function homeProvider(?string $preferredKey = null): ?DomainPluginContract
     {
-        if ($preferredKey !== null && $preferredKey !== '' && isset($this->plugins[$preferredKey])) {
-            if ($this->plugins[$preferredKey]->homeRoute() !== null) {
-                return $this->plugins[$preferredKey];
+        $activePlugins = $this->active();
+
+        if ($preferredKey !== null && $preferredKey !== '' && isset($activePlugins[$preferredKey])) {
+            if ($activePlugins[$preferredKey]->homeRoute() !== null) {
+                return $activePlugins[$preferredKey];
             }
         }
 
-        foreach ($this->plugins as $plugin) {
+        foreach ($activePlugins as $plugin) {
             if ($plugin->homeRoute() !== null) {
                 return $plugin;
             }
@@ -206,5 +228,17 @@ final class DomainPluginRegistry
     public function homeRoute(?string $preferredKey = null): ?string
     {
         return $this->homeProvider($preferredKey)?->homeRoute();
+    }
+
+    private function isPluginActive(string $pluginKey): bool
+    {
+        try {
+            if (app()->bound(PluginManifestService::class)) {
+                return app(PluginManifestService::class)->isActive($pluginKey);
+            }
+        } catch (\Throwable) {
+        }
+
+        return true;
     }
 }
