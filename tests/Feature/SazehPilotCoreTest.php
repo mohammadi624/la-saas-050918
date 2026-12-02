@@ -1002,4 +1002,41 @@ class SazehPilotCoreTest extends TestCase
             }
         }
     }
+
+    public function test_coupon_controller_parses_jalali_start_and_expiry_dates(): void
+    {
+        /** @var \App\Modules\Panels\Services\CouponService $coupons */
+        $coupons = app(\App\Modules\Panels\Services\CouponService::class);
+        $coupons->ensureSchema();
+
+        $code = 'JTEST' . random_int(100, 999);
+        try {
+            $resp = $this->withoutMiddleware()->post(route('admin.coupons.store'), [
+                'code' => $code,
+                'title' => 'تست تاریخ شمسی',
+                'type' => 'percent',
+                'value' => 15,
+                'starts_at' => '۱۴۰۵/۰۹/۱۱ ۱۲:۰۰',
+                'ends_at' => '1405/09/30 23:59',
+            ]);
+            $resp->assertRedirect();
+            $resp->assertSessionHasNoErrors();
+
+            $row = DB::table('core_coupons')->where('code', $code)->first();
+            $this->assertNotNull($row);
+            $this->assertStringStartsWith('2026-12-02', (string) $row->starts_at);
+            $this->assertStringStartsWith('2026-12-21', (string) $row->ends_at);
+
+            $badResp = $this->withoutMiddleware()->post(route('admin.coupons.store'), [
+                'code' => $code . 'BAD',
+                'title' => 'تاریخ نامعتبر',
+                'type' => 'percent',
+                'value' => 10,
+                'starts_at' => '1405/12/30 10:00',
+            ]);
+            $badResp->assertSessionHasErrors(['starts_at']);
+        } finally {
+            DB::table('core_coupons')->whereIn('code', [$code, $code . 'BAD'])->delete();
+        }
+    }
 }

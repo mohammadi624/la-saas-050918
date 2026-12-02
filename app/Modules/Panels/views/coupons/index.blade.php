@@ -3,48 +3,67 @@
 @section('title', 'مدیریت کدهای تخفیف')
 @section('heading', 'مدیریت متمرکز کدهای تخفیف و کوپن‌ها')
 
+@php
+    $fmtJalali = static function ($dt): string {
+        if (empty($dt)) {
+            return '—';
+        }
+        try {
+            if (class_exists(\App\Modules\Panels\Models\PanelRules::class)) {
+                return \App\Modules\Panels\Models\PanelRules::toJalali($dt, true, true);
+            }
+            if (class_exists(\Sazeh\Core\Support\Jalali::class)) {
+                return \Sazeh\Core\Support\Jalali::format($dt, false, true);
+            }
+            return \Illuminate\Support\Carbon::parse($dt)->format('Y-m-d H:i');
+        } catch (\Throwable) {
+            return (string) $dt;
+        }
+    };
+@endphp
+
 @section('content')
+@include('sazeh::partials.jalali-picker')
 <style>
-.cp-wrap{display:grid;gap:16px}
-.cp-card{background:#fff;border:1px solid var(--line, #e2e8f0);border-radius:14px;padding:18px;box-shadow:var(--shadow-sm)}
+.cp-wrap{display:grid;gap:18px}
+.cp-card{background:#fff;border:1px solid var(--line,#e2e8f0);border-radius:16px;padding:18px}
 .cp-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 @media(max-width:960px){.cp-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.cp-grid{grid-template-columns:1fr}}
 .cp-field{display:grid;gap:5px}
-.cp-field label{font-size:var(--fs-label, 13px);font-weight:700;color:var(--ink, #0f172a)}
-.cp-field input,.cp-field select{padding:8px 10px;border:1px solid var(--line, #cbd5e1);border-radius:9px;font-family:var(--font-ui);font-size:var(--fs-input, 13.5px)}
-.cp-btn{border:1px solid var(--line, #cbd5e1);background:#fff;color:var(--ink);border-radius:9px;padding:8px 14px;font-family:var(--font-ui);font-size:var(--fs-btn, 13px);font-weight:700;cursor:pointer}
-.cp-btn-pri{background:var(--pri, #3157c8);border-color:var(--pri, #3157c8);color:#fff}
+.cp-field label{font-size:12.5px;font-weight:700;color:var(--ink,#0f172a)}
+.cp-field input,.cp-field select{width:100%;padding:9px 11px;border:1px solid var(--line,#cbd5e1);border-radius:10px;font-family:inherit;font-size:13.5px}
+.cp-btn{padding:9px 16px;border-radius:10px;border:1px solid transparent;font-weight:700;cursor:pointer;font-family:inherit;font-size:13px}
+.cp-btn-pri{background:var(--pri,#3157c8);color:#fff}
 .cp-btn-ok{background:#ecfdf5;border-color:#a7f3d0;color:#047857}
-.cp-btn-no{background:#fef2f2;border-color:#fecaca;color:#be123c}
-.cp-tbl-wrap{overflow-x:auto}
-.cp-tbl{width:100%;border-collapse:collapse;font-size:var(--fs-body, 13.5px)}
-.cp-tbl th,.cp-tbl td{padding:10px;border-bottom:1px solid #f1f5f9;text-align:right;vertical-align:middle}
-.cp-tbl th{background:#f8fafc;color:var(--muted, #64748b);font-size:var(--fs-sm, 12.5px);font-weight:800}
-.cp-code{font-family:ui-monospace,monospace;direction:ltr;display:inline-block;background:#f1f5f9;padding:2px 8px;border-radius:6px;font-weight:800}
+.cp-btn-no{background:#fff1f2;border-color:#fecdd3;color:#be123c}
+.cp-tbl-wrap{overflow:auto}
+.cp-tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.cp-tbl th,.cp-tbl td{padding:9px 10px;border-bottom:1px solid #f1f5f9;text-align:right;vertical-align:middle}
+.cp-tbl th{background:#f8fafc;color:var(--muted);font-size:12.5px;font-weight:800}
+.cp-code{font-family:monospace;font-weight:800;background:#f1f5f9;padding:3px 8px;border-radius:7px;letter-spacing:.4px}
+.cp-hint{font-size:11.5px;color:#64748b}
 </style>
 
 <div class="cp-wrap" dir="rtl">
     @if ($errors->any())
-        <div class="alert no" role="alert">
-            @foreach ($errors->all() as $err)
-                <div>{{ $err }}</div>
-            @endforeach
+        <div style="background:#fff1f2;border:1px solid #fecdd3;color:#be123c;padding:12px 16px;border-radius:12px;font-size:13px;font-weight:700;">
+            {{ $errors->first() }}
         </div>
     @endif
 
     <section class="cp-card">
-        <h3 style="margin:0 0 12px;font-size:var(--fs-h2, 16px);font-weight:800;">ایجاد کد تخفیف جدید</h3>
+        <h3 style="margin:0 0 14px;font-size:var(--fs-h2, 16px);font-weight:800;">ایجاد کد تخفیف جدید</h3>
         <form method="POST" action="{{ route('admin.coupons.store') }}">
             @csrf
             <div class="cp-grid">
                 <div class="cp-field">
                     <label>کد تخفیف (لاتین)</label>
-                    <input type="text" name="code" value="{{ old('code') }}" placeholder="مثال: SPRING20" dir="ltr" required>
+                    <input type="text" name="code" placeholder="مثال: SPRING20" value="{{ old('code') }}" required style="text-transform:uppercase" dir="ltr">
                 </div>
                 <div class="cp-field">
                     <label>عنوان کمپین</label>
-                    <input type="text" name="title" value="{{ old('title') }}" placeholder="تخفیف بهاره پلن‌ها" required>
+                    <input type="text" name="title" placeholder="تخفیف بهاره پنل‌ها" value="{{ old('title') }}" required>
                 </div>
                 <div class="cp-field">
                     <label>نوع تخفیف</label>
@@ -82,12 +101,14 @@
                     </select>
                 </div>
                 <div class="cp-field">
-                    <label>تاریخ شروع (اختیاری)</label>
-                    <input type="datetime-local" name="starts_at" value="{{ old('starts_at') }}">
+                    <label>تاریخ شروع شمسی (اختیاری)</label>
+                    <input type="text" name="starts_at" data-jalali-picker="datetime" data-default-time="00:00" placeholder="1405/09/11 00:00" value="{{ old('starts_at') }}">
+                    <span class="cp-hint">انتخاب از تقویم شمسی یا تایپ: 1405/09/11 00:00</span>
                 </div>
                 <div class="cp-field">
-                    <label>تاریخ انقضا (اختیاری)</label>
-                    <input type="datetime-local" name="ends_at" value="{{ old('ends_at') }}">
+                    <label>تاریخ انقضا شمسی (اختیاری)</label>
+                    <input type="text" name="ends_at" data-jalali-picker="datetime" data-default-time="23:59" placeholder="1405/09/30 23:59" value="{{ old('ends_at') }}">
+                    <span class="cp-hint">انتخاب از تقویم شمسی یا تایپ: 1405/09/30 23:59</span>
                 </div>
                 <div class="cp-field" style="align-self:end;">
                     <button type="submit" class="cp-btn cp-btn-pri">ثبت کد تخفیف</button>
@@ -106,6 +127,7 @@
                         <th>عنوان</th>
                         <th>مقدار</th>
                         <th>حداقل خرید / سقف</th>
+                        <th>بازه اعتبار (شمسی)</th>
                         <th>مصرف‌شده</th>
                         <th>دامنه</th>
                         <th>وضعیت</th>
@@ -127,6 +149,14 @@
                             <td style="font-size:12.5px;color:var(--muted);">
                                 حداقل: {{ (int) $c->min_purchase_minor > 0 ? number_format((int) $c->min_purchase_minor) : '—' }}
                                 / سقف: {{ (int) $c->max_discount_minor > 0 ? number_format((int) $c->max_discount_minor) : 'نامحدود' }}
+                            </td>
+                            <td style="font-size:12px;color:var(--muted);white-space:nowrap;">
+                                @if($c->starts_at || $c->ends_at)
+                                    <div>شروع: <strong>{{ $fmtJalali($c->starts_at) }}</strong></div>
+                                    <div>انقضا: <strong>{{ $fmtJalali($c->ends_at) }}</strong></div>
+                                @else
+                                    بدون محدودیت زمانی
+                                @endif
                             </td>
                             <td>
                                 {{ number_format((int) $c->used_count) }}
@@ -154,7 +184,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" style="text-align:center;color:var(--muted);padding:20px;">هنوز کد تخفیفی ثبت نشده است.</td>
+                            <td colspan="9" style="text-align:center;color:var(--muted);padding:20px;">هنوز کد تخفیفی ثبت نشده است.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -173,7 +203,7 @@
                             <th>شماره مرجع سفارش</th>
                             <th>مبلغ تخفیف</th>
                             <th>وضعیت</th>
-                            <th>تاریخ</th>
+                            <th>تاریخ (شمسی)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -183,7 +213,7 @@
                                 <td dir="ltr" style="text-align:left;font-family:monospace;">{{ $red->reference_code }}</td>
                                 <td>{{ number_format((int) $red->discount_minor) }} تومان</td>
                                 <td>{{ $red->status === 'applied' ? 'اعمال‌شده' : 'برگشت‌خورده' }}</td>
-                                <td dir="ltr" style="text-align:left;">{{ $red->created_at }}</td>
+                                <td style="white-space:nowrap;">{{ $fmtJalali($red->created_at) }}</td>
                             </tr>
                         @endforeach
                     </tbody>

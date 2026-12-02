@@ -3,6 +3,24 @@
 @section('title', 'صندوق اعلان‌ها')
 @section('heading', 'اعلان‌ها و پیام‌های حساب کاربری')
 
+@php
+    $fmtJalali = static function ($dt): string {
+        if (empty($dt)) {
+            return '—';
+        }
+        try {
+            if (class_exists(\App\Modules\Panels\Models\PanelRules::class)) {
+                return \App\Modules\Panels\Models\PanelRules::toJalali($dt, true, true);
+            }
+            if (class_exists(\Sazeh\Core\Support\Jalali::class)) {
+                return \Sazeh\Core\Support\Jalali::format($dt, false, true);
+            }
+            return \Illuminate\Support\Carbon::parse($dt)->format('Y-m-d H:i');
+        } catch (\Throwable) {
+            return (string) $dt;
+        }
+    };
+@endphp
 @section('content')
 <div style="display:grid;gap:14px;" dir="rtl">
     <div style="display:flex;justify-content:space-between;align-items:center;background:#fff;border:1px solid var(--line,#e2e8f0);border-radius:14px;padding:14px 18px;">
@@ -27,7 +45,7 @@
                 @if($item->body)
                     <div style="color:var(--muted,#64748b);font-size:13.5px;margin-top:4px;">{{ $item->body }}</div>
                 @endif
-                <div style="font-size:12px;color:#94a3b8;margin-top:6px;" dir="ltr">{{ $item->created_at }}</div>
+                <div style="font-size:12px;color:#94a3b8;margin-top:6px;">{{ $fmtJalali($item->created_at) }}</div>
             </div>
             @if($item->status === 'unread')
                 <form method="POST" action="{{ route('sazeh.notifications.read', $item->id) }}">

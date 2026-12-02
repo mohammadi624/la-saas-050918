@@ -3,6 +3,24 @@
 @section('title', 'مرکز اعلان‌ها و لاگ پیامک')
 @section('heading', 'مرکز اعلان‌ها، تست درگاه پیامک و گزارش ارسال‌ها')
 
+@php
+    $fmtJalali = static function ($dt): string {
+        if (empty($dt)) {
+            return '—';
+        }
+        try {
+            if (class_exists(\App\Modules\Panels\Models\PanelRules::class)) {
+                return \App\Modules\Panels\Models\PanelRules::toJalali($dt, true, true);
+            }
+            if (class_exists(\Sazeh\Core\Support\Jalali::class)) {
+                return \Sazeh\Core\Support\Jalali::format($dt, false, true);
+            }
+            return \Illuminate\Support\Carbon::parse($dt)->format('Y-m-d H:i');
+        } catch (\Throwable) {
+            return (string) $dt;
+        }
+    };
+@endphp
 @section('content')
 <style>
 .nf-wrap{display:grid;gap:16px}
@@ -108,7 +126,7 @@
                                 @endif
                             </td>
                             <td>{{ $log->status }}</td>
-                            <td dir="ltr" style="text-align:left;font-size:12.5px;">{{ $log->created_at }}</td>
+                            <td style="white-space:nowrap;font-size:12.5px;">{{ $fmtJalali($log->created_at) }}</td>
                         </tr>
                     @empty
                         <tr>
