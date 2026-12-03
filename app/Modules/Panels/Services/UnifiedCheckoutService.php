@@ -419,6 +419,22 @@ final class UnifiedCheckoutService
 
         event('sazeh.payable.refunded', [$tx, $reason]);
 
+        if (class_exists(\Sazeh\Core\Events\EventBusService::class) && app()->bound(\Sazeh\Core\Events\EventBusService::class)) {
+            app(\Sazeh\Core\Events\EventBusService::class)->publish(
+                \Sazeh\Core\Events\EventBusService::PAYMENT_REFUNDED,
+                [
+                    'transaction_uuid' => (string) $tx->uuid,
+                    'payable_type' => (string) $tx->payable_type,
+                    'payable_id' => (string) $tx->payable_id,
+                    'workspace_id' => $tx->workspace_id ? (int) $tx->workspace_id : null,
+                    'user_id' => $tx->user_id ? (int) $tx->user_id : null,
+                    'refunded_amount_minor' => $refundAmount,
+                    'reason' => $reason,
+                ],
+                'refund:' . (string) $tx->uuid
+            );
+        }
+
         return [
             'ok' => true,
             'message' => 'مبلغ ' . number_format($refundAmount) . ' با موفقیت به کیف پول بازگشت داده شد.',
@@ -479,6 +495,22 @@ final class UnifiedCheckoutService
         ]);
 
         event('sazeh.payable.paid', [$tx, $payable, $refId, $raw]);
+
+        if (class_exists(\Sazeh\Core\Events\EventBusService::class) && app()->bound(\Sazeh\Core\Events\EventBusService::class)) {
+            app(\Sazeh\Core\Events\EventBusService::class)->publish(
+                \Sazeh\Core\Events\EventBusService::PAYMENT_SUCCEEDED,
+                [
+                    'transaction_uuid' => (string) $tx->uuid,
+                    'payable_type' => (string) $tx->payable_type,
+                    'payable_id' => (string) $tx->payable_id,
+                    'workspace_id' => $tx->workspace_id ? (int) $tx->workspace_id : null,
+                    'user_id' => $tx->user_id ? (int) $tx->user_id : null,
+                    'ref_id' => $refId,
+                    'total_settled_minor' => $totalSettled,
+                ],
+                'tx:' . (string) $tx->uuid
+            );
+        }
     }
 
     public function signUuid(string $uuid): string

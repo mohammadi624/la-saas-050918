@@ -34,3 +34,7 @@ Thumbs.db
 ~$*
 changes.txt
 /storage/app/sazeh-backups
+
+*.tmp
+~*
+/00_Rahnama

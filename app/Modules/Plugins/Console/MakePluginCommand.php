@@ -39,6 +39,7 @@ class MakePluginCommand extends Command
         File::ensureDirectoryExists($baseDir . '/Http/Controllers');
         File::ensureDirectoryExists($baseDir . '/Models');
         File::ensureDirectoryExists($baseDir . '/views');
+        File::ensureDirectoryExists($baseDir . '/database/migrations');
 
         File::put($baseDir . "/{$studly}Plugin.php", $this->pluginStub($studly, $slug, $key, $title));
         File::put($baseDir . "/{$studly}ServiceProvider.php", $this->providerStub($studly, $slug, $key));
@@ -47,6 +48,7 @@ class MakePluginCommand extends Command
         File::put($baseDir . '/routes.php', $this->routesStub($studly, $slug, $key));
         File::put($baseDir . '/views/home.blade.php', $this->homeViewStub($studly, $key, $title));
         File::put($baseDir . '/views/workspace.blade.php', $this->workspaceViewStub($studly, $key, $title));
+        File::put($baseDir . '/database/migrations/0001_01_01_000001_create_' . $key . '_items_table.php', $this->migrationStub($key));
 
         $this->info("افزونه دامنه «{$studly}» با موفقیت در app/Plugins/{$studly} ساخته شد.");
         $this->line("مسیر عمومی (Home): /p/{$slug}  |  مسیر پنل فضای کاری: /{$slug}");
@@ -62,9 +64,9 @@ class MakePluginCommand extends Command
 
 namespace App\Plugins\\{$studly};
 
-use Sazeh\Core\Contracts\DomainPluginContract;
+use Sazeh\Core\Contracts\ManifestAwarePluginContract;
 
-final class {$studly}Plugin implements DomainPluginContract
+final class {$studly}Plugin implements ManifestAwarePluginContract
 {
     public function key(): string
     {
@@ -140,6 +142,36 @@ final class {$studly}Plugin implements DomainPluginContract
             '{$key}.item.paid',
         ];
     }
+
+    public function version(): string
+    {
+        return '1.0.0';
+    }
+
+    public function minCoreVersion(): string
+    {
+        return '1.2.0';
+    }
+
+    public function dependencies(): array
+    {
+        return [];
+    }
+
+    public function manifest(): array
+    {
+        return [
+            'id' => '{$key}',
+            'name' => '{$title}',
+            'version' => \$this->version(),
+            'min_core_version' => \$this->minCoreVersion(),
+            'dependencies' => \$this->dependencies(),
+            'tables' => ['{$key}_items'],
+            'migrations' => ['database/migrations'],
+            'permissions' => ['{$key}.manage'],
+            'menus' => [['key' => 'w.{$key}', 'route' => '{$key}.workspace']],
+        ];
+    }
 }
 PHP;
     }
@@ -176,6 +208,10 @@ class {$studly}ServiceProvider extends ServiceProvider
         \$routesFile = __DIR__ . '/routes.php';
         if (file_exists(\$routesFile) && ! Route::has('{$key}.home')) {
             \$this->loadRoutesFrom(\$routesFile);
+        }
+
+        if (is_dir(__DIR__ . '/database/migrations')) {
+            \$this->loadMigrationsFrom(__DIR__ . '/database/migrations');
         }
 
         if (\$this->app->bound(\Sazeh\Core\Seo\SitemapRegistry::class)) {
@@ -272,7 +308,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\View\View;
 use Sazeh\Core\Billing\EntitlementService;
-use Sazeh\Core\Context\CurrentContext;
+use Sazeh\Core\Tenancy\CurrentContext;
 use Sazeh\Core\Contracts\PlatformSettingsContract;
 
 class {$studly}Controller extends Controller
@@ -370,6 +406,38 @@ Route::prefix('{$slug}')
         Route::get('/', [{$studly}Controller::class, 'workspace'])->name('workspace');
         Route::post('/sample-checkout', [{$studly}Controller::class, 'createSampleCheckout'])->name('checkout');
     });
+PHP;
+    }
+
+    private function migrationStub(string $key): string
+    {
+        return <<<PHP
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration {
+    public function up(): void
+    {
+        if (! Schema::hasTable('{$key}_items')) {
+            Schema::create('{$key}_items', function (Blueprint \$table): void {
+                \$table->id();
+                \$table->unsignedBigInteger('workspace_id')->index();
+                \$table->unsignedBigInteger('user_id')->nullable()->index();
+                \$table->string('title', 190);
+                \$table->string('status', 32)->default('active')->index();
+                \$table->timestamps();
+            });
+        }
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('{$key}_items');
+    }
+};
 PHP;
     }
 

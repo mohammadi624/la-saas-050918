@@ -87,6 +87,92 @@ class SazehPilotCoreTest extends TestCase
                 $table->unsignedBigInteger('user_id')->index();
                 $table->unsignedBigInteger('role_id')->nullable();
                 $table->string('status', 32)->default('active');
+                $table->unsignedBigInteger('invited_by')->nullable();
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        } else {
+            Schema::table('core_memberships', function (Blueprint $table) {
+                if (!Schema::hasColumn('core_memberships', 'invited_by')) {
+                    $table->unsignedBigInteger('invited_by')->nullable();
+                }
+                if (!Schema::hasColumn('core_memberships', 'deleted_at')) {
+                    $table->timestamp('deleted_at')->nullable();
+                }
+            });
+        }
+
+        if (!Schema::hasTable('core_roles')) {
+            Schema::create('core_roles', function (Blueprint $table) {
+                $table->id();
+                $table->string('panel', 32)->default('workspace');
+                $table->unsignedBigInteger('workspace_id')->nullable()->index();
+                $table->string('scope_key', 120)->nullable();
+                $table->string('key', 80)->nullable();
+                $table->string('title', 160)->nullable();
+                $table->text('description')->nullable();
+                $table->boolean('grants_all')->default(false);
+                $table->boolean('is_system')->default(false);
+                $table->string('start_route', 120)->nullable();
+                $table->string('module', 64)->nullable();
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        }
+
+        if (!Schema::hasTable('core_permissions')) {
+            Schema::create('core_permissions', function (Blueprint $table) {
+                $table->id();
+                $table->string('key', 120)->nullable()->index();
+                $table->string('name', 120)->nullable();
+                $table->string('label', 180)->nullable();
+                $table->string('group_name', 80)->nullable();
+                $table->string('module', 64)->nullable();
+                $table->text('description')->nullable();
+                $table->timestamp('orphaned_at')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('core_permission_role')) {
+            Schema::create('core_permission_role', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('permission_id')->index();
+                $table->unsignedBigInteger('role_id')->index();
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('core_role_permissions')) {
+            Schema::create('core_role_permissions', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('role_id')->index();
+                $table->string('permission', 120)->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('core_menu_item_role')) {
+            Schema::create('core_menu_item_role', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('menu_item_id')->index();
+                $table->unsignedBigInteger('role_id')->index();
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('core_audit_logs')) {
+            Schema::create('core_audit_logs', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('workspace_id')->nullable()->index();
+                $table->unsignedBigInteger('actor_id')->nullable()->index();
+                $table->string('event', 120)->nullable();
+                $table->string('action', 120)->nullable();
+                $table->string('subject_type', 120)->nullable();
+                $table->unsignedBigInteger('subject_id')->nullable();
+                $table->longText('meta')->nullable();
+                $table->string('ip', 64)->nullable();
+                $table->string('user_agent', 255)->nullable();
                 $table->timestamps();
             });
         }
@@ -233,6 +319,15 @@ class SazehPilotCoreTest extends TestCase
         }
         if (class_exists(\App\Modules\Panels\Services\UnifiedCheckoutService::class)) {
             app(\App\Modules\Panels\Services\UnifiedCheckoutService::class)->ensureSchema();
+        }
+        if (class_exists(\Sazeh\Core\Events\EventBusService::class)) {
+            app(\Sazeh\Core\Events\EventBusService::class)->ensureSchema();
+        }
+        if (class_exists(\Sazeh\Core\Plugins\PluginManifestService::class)) {
+            app(\Sazeh\Core\Plugins\PluginManifestService::class)->ensureSchema();
+        }
+        if (class_exists(\App\Modules\Licensing\Services\LicenseManagerService::class)) {
+            app(\App\Modules\Licensing\Services\LicenseManagerService::class)->ensureSchema();
         }
     }
 
@@ -1037,6 +1132,483 @@ class SazehPilotCoreTest extends TestCase
             $badResp->assertSessionHasErrors(['starts_at']);
         } finally {
             DB::table('core_coupons')->whereIn('code', [$code, $code . 'BAD'])->delete();
+        }
+    }
+
+    // =========================================================================
+    // تست‌های ۸ گانه تضمین کیفیت معماری (Architecture Quality Gate Tests)
+    // =========================================================================
+
+    public function test_arch_1_tenant_isolation_blocks_read_write_delete_and_url_tampering(): void
+    {
+        if (! Schema::hasTable('arch_tenant_records')) {
+            Schema::create('arch_tenant_records', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('workspace_id')->index();
+                $table->string('title', 160);
+                $table->timestamps();
+            });
+        }
+
+        $modelClass = new class extends \Illuminate\Database\Eloquent\Model {
+            use \Sazeh\Core\Tenancy\Concerns\BelongsToWorkspace;
+
+            protected $table = 'arch_tenant_records';
+            protected $fillable = ['workspace_id', 'title'];
+        };
+
+        $wsA = DB::table('core_workspaces')->insertGetId([
+            'name' => 'مستأجر الف ' . Str::random(4),
+            'slug' => 'tenant-a-' . Str::lower(Str::random(6)),
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $wsB = DB::table('core_workspaces')->insertGetId([
+            'name' => 'مستأجر ب ' . Str::random(4),
+            'slug' => 'tenant-b-' . Str::lower(Str::random(6)),
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        try {
+            $recAId = DB::table('arch_tenant_records')->insertGetId([
+                'workspace_id' => $wsA,
+                'title' => 'پرونده محرمانه الف',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $recBId = DB::table('arch_tenant_records')->insertGetId([
+                'workspace_id' => $wsB,
+                'title' => 'پرونده محرمانه ب',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            // شبیه‌سازی نشست فعال در فضای کاری مستأجر الف
+            app()->instance('sazeh.tenancy.test_workspace_id', $wsA);
+
+            // ۱. مشتری A نمی‌تواند اطلاعات مشتری B را بخواند (Global Scope + IDOR URL Tampering)
+            $visible = $modelClass::query()->pluck('id')->all();
+            $this->assertContains($recAId, $visible);
+            $this->assertNotContains($recBId, $visible);
+            $this->assertNull($modelClass::query()->find($recBId));
+
+            // بررسی گارد صریح مالکیت روی مدل لودشده بدون اسکوپ (مثل تغییر ID در URL)
+            $rawB = $modelClass::query()->withoutGlobalScope('workspace')->findOrFail($recBId);
+            $readBlocked = false;
+            try {
+                $rawB->assertOwnedByCurrentWorkspace();
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $readBlocked = $e->getStatusCode() === 403;
+            }
+            $this->assertTrue($readBlocked);
+
+            // ۲. مشتری A نمی‌تواند به اسم مشتری B رکورد بسازد
+            $createBlocked = false;
+            try {
+                $modelClass::query()->create(['workspace_id' => $wsB, 'title' => 'تزریق به مستأجر ب']);
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $createBlocked = $e->getStatusCode() === 403;
+            }
+            $this->assertTrue($createBlocked);
+
+            // ۳. مشتری A نمی‌تواند رکورد مشتری B را ویرایش کند
+            $updateBlocked = false;
+            try {
+                $rawB->update(['title' => 'ویرایش غیرمجاز']);
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $updateBlocked = $e->getStatusCode() === 403;
+            }
+            $this->assertTrue($updateBlocked);
+
+            // ۴. مشتری A نمی‌تواند رکورد مشتری B را حذف کند
+            $deleteBlocked = false;
+            try {
+                $rawB->delete();
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $deleteBlocked = $e->getStatusCode() === 403;
+            }
+            $this->assertTrue($deleteBlocked);
+            $this->assertDatabaseHas('arch_tenant_records', ['id' => $recBId, 'title' => 'پرونده محرمانه ب']);
+        } finally {
+            app()->forgetInstance('sazeh.tenancy.test_workspace_id');
+            Schema::dropIfExists('arch_tenant_records');
+            DB::table('core_workspaces')->whereIn('id', [$wsA, $wsB])->delete();
+        }
+    }
+
+    public function test_arch_2_permission_rbac_and_api_guard_block_unauthorized_access(): void
+    {
+        $userId = DB::table('users')->insertGetId([
+            'name' => 'کاربر عادی بدون مجوز',
+            'email' => 'noperm_' . Str::lower(Str::random(6)) . '@example.test',
+            'password' => Hash::make('Secret@12345'),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        try {
+            $user = User::query()->findOrFail($userId);
+
+            // ۱. درخواست مهمان نباید به صفحات مدیریت و API مدیریتی دسترسی داشته باشد
+            $this->get(route('admin.license.index'))->assertRedirect();
+            $this->assertContains($this->get(route('api.v1.plugins.index'))->getStatusCode(), [302, 401, 403]);
+
+            // ۲. کاربر لاگین‌شده بدون کانتکست و نقش پلتفرمی توسط EnsureContext / گارد دسترسی مسدود می‌شود (302 یا 403)
+            $respAdmin = $this->actingAs($user)->get(route('admin.license.index'));
+            $this->assertContains(
+                $respAdmin->getStatusCode(),
+                [302, 403],
+                $respAdmin->exception ? ('Unexpected ' . get_class($respAdmin->exception) . ': ' . $respAdmin->exception->getMessage() . ' at ' . $respAdmin->exception->getFile() . ':' . $respAdmin->exception->getLine()) : ''
+            );
+            $respApi = $this->actingAs($user)->get(route('api.v1.plugins.index'));
+            $this->assertContains(
+                $respApi->getStatusCode(),
+                [302, 403],
+                $respApi->exception ? ('Unexpected ' . get_class($respApi->exception) . ': ' . $respApi->exception->getMessage() . ' at ' . $respApi->exception->getFile() . ':' . $respApi->exception->getLine()) : ''
+            );
+
+            // ۳. بررسی صریح لایه RBAC (sazeh.can:platform-config.view) پس از عبور از EnsureContext: باید دقیقاً 403 برگرداند
+            $this->withoutMiddleware([\Sazeh\Core\Http\Middleware\EnsureContext::class]);
+            $this->actingAs($user)->get(route('admin.license.index'))->assertStatus(403);
+            $this->actingAs($user)->get(route('api.v1.plugins.index'))->assertStatus(403);
+
+            // نقطه پایانی سلامت سرویس (v1) باید همیشه قابل دسترس و دارای ساختار استاندارد باشد
+            $health = $this->getJson(route('api.v1.health'));
+            $health->assertStatus(200);
+            $health->assertJsonStructure(['ok', 'status', 'api_version', 'core_version', 'checks' => ['database', 'cache']]);
+        } finally {
+            DB::table('users')->where('id', $userId)->delete();
+        }
+    }
+
+    public function test_arch_3_plugin_activation_preserves_data_and_updates_manifest(): void
+    {
+        /** @var \Sazeh\Core\Plugins\PluginManifestService $manifests */
+        $manifests = app(\Sazeh\Core\Plugins\PluginManifestService::class);
+        $manifests->ensureSchema();
+
+        $key = 'arch_preserve_' . Str::lower(Str::random(5));
+        $tbl = $key . '_data';
+
+        try {
+            Schema::create($tbl, function (Blueprint $table): void {
+                $table->id();
+                $table->string('note');
+            });
+            $rowId = DB::table($tbl)->insertGetId(['note' => 'داده حیاتی باید حفظ شود']);
+
+            $manifests->setActive($key, true);
+            $this->assertTrue($manifests->isActive($key));
+
+            $manifests->setActive($key, false);
+            $this->assertFalse($manifests->isActive($key));
+            // غیرفعال‌سازی افزونه هرگز نباید داده‌ها یا جدول افزونه را حذف کند
+            $this->assertTrue(Schema::hasTable($tbl));
+            $this->assertSame('داده حیاتی باید حفظ شود', DB::table($tbl)->where('id', $rowId)->value('note'));
+        } finally {
+            Schema::dropIfExists($tbl);
+            DB::table('core_plugin_manifests')->where('plugin_key', $key)->delete();
+            $manifests->flushCache();
+        }
+    }
+
+    public function test_arch_4_plugin_dependency_and_core_version_check(): void
+    {
+        /** @var \Sazeh\Core\Plugins\DomainPluginRegistry $registry */
+        $registry = app(\Sazeh\Core\Plugins\DomainPluginRegistry::class);
+        /** @var \Sazeh\Core\Plugins\PluginManifestService $manifests */
+        $manifests = app(\Sazeh\Core\Plugins\PluginManifestService::class);
+        $manifests->ensureSchema();
+
+        $baseKey = 'arch_base_' . Str::lower(Str::random(4));
+        $childKey = 'arch_child_' . Str::lower(Str::random(4));
+        $badCoreKey = 'arch_future_' . Str::lower(Str::random(4));
+
+        $basePlugin = new class($baseKey) implements \Sazeh\Core\Contracts\ManifestAwarePluginContract {
+            public function __construct(private string $k) {}
+            public function key(): string { return $this->k; }
+            public function supportedModes(): array { return ['saas_multi_tenant']; }
+            public function homeRoute(): ?string { return null; }
+            public function settingsSchema(): array { return ['label' => 'پایه']; }
+            public function publicActorRoles(): array { return []; }
+            public function billableFeatures(): array { return []; }
+            public function payableTypes(): array { return []; }
+            public function domainEvents(): array { return []; }
+            public function version(): string { return '1.0.0'; }
+            public function minCoreVersion(): string { return '1.0.0'; }
+            public function dependencies(): array { return []; }
+            public function manifest(): array { return ['id' => $this->k, 'version' => '1.0.0', 'min_core_version' => '1.0.0', 'dependencies' => []]; }
+        };
+
+        $childPlugin = new class($childKey, $baseKey) implements \Sazeh\Core\Contracts\ManifestAwarePluginContract {
+            public function __construct(private string $k, private string $dep) {}
+            public function key(): string { return $this->k; }
+            public function supportedModes(): array { return ['saas_multi_tenant']; }
+            public function homeRoute(): ?string { return null; }
+            public function settingsSchema(): array { return ['label' => 'فرزند']; }
+            public function publicActorRoles(): array { return []; }
+            public function billableFeatures(): array { return []; }
+            public function payableTypes(): array { return []; }
+            public function domainEvents(): array { return []; }
+            public function version(): string { return '1.0.0'; }
+            public function minCoreVersion(): string { return '1.0.0'; }
+            public function dependencies(): array { return [$this->dep]; }
+            public function manifest(): array { return ['id' => $this->k, 'version' => '1.0.0', 'min_core_version' => '1.0.0', 'dependencies' => [$this->dep]]; }
+        };
+
+        $futurePlugin = new class($badCoreKey) implements \Sazeh\Core\Contracts\ManifestAwarePluginContract {
+            public function __construct(private string $k) {}
+            public function key(): string { return $this->k; }
+            public function supportedModes(): array { return ['saas_multi_tenant']; }
+            public function homeRoute(): ?string { return null; }
+            public function settingsSchema(): array { return ['label' => 'آینده']; }
+            public function publicActorRoles(): array { return []; }
+            public function billableFeatures(): array { return []; }
+            public function payableTypes(): array { return []; }
+            public function domainEvents(): array { return []; }
+            public function version(): string { return '2.0.0'; }
+            public function minCoreVersion(): string { return '9.9.9'; }
+            public function dependencies(): array { return []; }
+            public function manifest(): array { return ['id' => $this->k, 'version' => '2.0.0', 'min_core_version' => '9.9.9', 'dependencies' => []]; }
+        };
+
+        try {
+            $registry->register($childPlugin);
+            $registry->register($futurePlugin);
+
+            // ۱. پیش‌نیاز اصلاً ثبت نشده است
+            $missing = $manifests->checkDependencies($childKey, $registry);
+            $this->assertFalse($missing['ok']);
+            $this->assertContains($baseKey, $missing['missing']);
+
+            // ۲. پیش‌نیاز ثبت شده ولی غیرفعال است
+            $registry->register($basePlugin);
+            $manifests->setActive($baseKey, false);
+            $inactive = $manifests->checkDependencies($childKey, $registry);
+            $this->assertFalse($inactive['ok']);
+            $this->assertContains($baseKey, $inactive['inactive']);
+
+            // ۳. پس از فعال‌سازی پیش‌نیاز، بررسی موفق می‌شود و dependentsOf مانع غیرفعال‌سازی پایه خواهد شد
+            $manifests->setActive($baseKey, true);
+            $manifests->syncFromRegistry($registry);
+            $ok = $manifests->checkDependencies($childKey, $registry);
+            $this->assertTrue($ok['ok']);
+            $this->assertContains($childKey, $manifests->dependentsOf($baseKey));
+
+            // ۴. ناسازگاری حداقل نسخه هسته تشخیص داده می‌شود
+            $coreFail = $manifests->checkDependencies($badCoreKey, $registry);
+            $this->assertFalse($coreFail['ok']);
+            $this->assertSame('9.9.9', $coreFail['core_incompatible']);
+        } finally {
+            DB::table('core_plugin_manifests')->whereIn('plugin_key', [$baseKey, $childKey, $badCoreKey])->delete();
+            $manifests->flushCache();
+        }
+    }
+
+    public function test_arch_5_payment_and_event_bus_idempotency_guards_against_replay(): void
+    {
+        /** @var \Sazeh\Core\Events\EventBusService $bus */
+        $bus = app(\Sazeh\Core\Events\EventBusService::class);
+        $bus->ensureSchema();
+
+        $txKey = 'idem-tx-' . Str::lower(Str::random(8));
+        $counter = 0;
+
+        try {
+            $first = $bus->consumeOnce(
+                \Sazeh\Core\Events\EventBusService::PAYMENT_SUCCEEDED,
+                'arch_test_listener',
+                $txKey,
+                function () use (&$counter): void {
+                    $counter++;
+                },
+                ['amount' => 150000]
+            );
+
+            $second = $bus->consumeOnce(
+                \Sazeh\Core\Events\EventBusService::PAYMENT_SUCCEEDED,
+                'arch_test_listener',
+                $txKey,
+                function () use (&$counter): void {
+                    $counter++;
+                },
+                ['amount' => 150000]
+            );
+
+            // شنونده دوم با نام متفاوت می‌تواند همان رویداد را یک بار مستقل مصرف کند
+            $otherListener = $bus->consumeOnce(
+                \Sazeh\Core\Events\EventBusService::PAYMENT_SUCCEEDED,
+                'arch_other_listener',
+                $txKey,
+                function () use (&$counter): void {
+                    $counter += 10;
+                },
+                ['amount' => 150000]
+            );
+
+            $this->assertTrue($first);
+            $this->assertFalse($second);
+            $this->assertTrue($otherListener);
+            $this->assertSame(11, $counter);
+            $this->assertTrue($bus->hasProcessed(\Sazeh\Core\Events\EventBusService::PAYMENT_SUCCEEDED, 'arch_test_listener', $txKey));
+        } finally {
+            DB::table('core_event_deliveries')->where('idempotency_key', $txKey)->delete();
+        }
+    }
+
+    public function test_arch_6_subscription_expiration_grace_readonly_and_expired_cycle(): void
+    {
+        if (! Schema::hasTable('panel_orders')) {
+            Schema::create('panel_orders', function (Blueprint $table): void {
+                $table->id();
+                $table->unsignedBigInteger('workspace_id');
+                $table->string('status', 32)->default('pending');
+                $table->timestamp('ends_at')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        config(['sazeh.subscriptions.grace_days' => 2]);
+        config(['sazeh.subscriptions.read_only_days' => 5]);
+
+        /** @var \Sazeh\Core\Billing\EntitlementService $entitlements */
+        $entitlements = app(\Sazeh\Core\Billing\EntitlementService::class);
+        $wsId = DB::table('core_workspaces')->insertGetId([
+            'name' => 'فضای تست انقضا ' . Str::random(4),
+            'slug' => 'exp-ws-' . Str::lower(Str::random(6)),
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $ordId = DB::table('panel_orders')->insertGetId([
+            'workspace_id' => $wsId,
+            'status' => 'paid',
+            'ends_at' => now()->subDays(4),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        try {
+            $ws = \Sazeh\Core\Models\Workspace::findOrFail($wsId);
+            $ro = $entitlements->subscriptionStatus($ws);
+            $this->assertSame('read_only', $ro['status']);
+            $this->assertFalse($ro['active']);
+
+            DB::table('panel_orders')->where('id', $ordId)->update(['ends_at' => now()->subDays(10)]);
+            $exp = $entitlements->subscriptionStatus($ws);
+            $this->assertSame('expired', $exp['status']);
+            $this->assertFalse($exp['active']);
+        } finally {
+            DB::table('panel_orders')->where('id', $ordId)->delete();
+            DB::table('core_workspaces')->where('id', $wsId)->delete();
+        }
+    }
+
+    public function test_arch_7_license_lifecycle_offline_grace_transfer_and_hmac_signature(): void
+    {
+        /** @var \App\Modules\Licensing\Services\LicenseManagerService $mgr */
+        $mgr = app(\App\Modules\Licensing\Services\LicenseManagerService::class);
+        $mgr->ensureSchema();
+
+        $lic = $mgr->issueLicense([
+            'holder_name' => 'تست لایسنس آفلاین',
+            'max_installations' => 1,
+            'offline_grace_days' => 7,
+            'validity_days' => 365,
+        ]);
+
+        try {
+            // فعال‌سازی دستگاه ۱ و دریافت پاسخ امضاشده
+            $act1 = $mgr->activate($lic->license_key, 'machine-fp-001', ['domain' => 'client1.test']);
+            $this->assertTrue($act1['ok']);
+            $this->assertTrue($mgr->verifySignedResponse($act1['signed']));
+
+            // دستکاری پاسخ امضاشده باید بلافاصله رد شود
+            $tampered = $act1['signed'];
+            $tampered['offline_grace_days'] = 999;
+            $this->assertFalse($mgr->verifySignedResponse($tampered));
+            $this->assertSame('invalid_signature', $mgr->checkEffectiveStatus($lic->license_key, 'machine-fp-001', $tampered)['status']);
+
+            // دستگاه دوم در سقف ۱ نصب مسدود می‌شود
+            $act2Blocked = $mgr->activate($lic->license_key, 'machine-fp-002');
+            $this->assertFalse($act2Blocked['ok']);
+            $this->assertSame('limit_exceeded', $act2Blocked['status']);
+
+            // مهلت آفلاین در روز ۳ معتبر و در روز ۱۰ منقضی است
+            $withinGrace = $mgr->checkEffectiveStatus($lic->license_key, 'machine-fp-001', $act1['signed'], now()->addDays(3));
+            $this->assertTrue($withinGrace['ok']);
+            $this->assertSame('offline_grace', $withinGrace['status']);
+
+            $afterGrace = $mgr->checkEffectiveStatus($lic->license_key, 'machine-fp-001', $act1['signed'], now()->addDays(10));
+            $this->assertFalse($afterGrace['ok']);
+            $this->assertSame('offline_expired', $afterGrace['status']);
+
+            // انتقال لایسنس به دستگاه ۲ و تعلیق/تمدید
+            $transferred = $mgr->transfer($lic->license_key, 'machine-fp-001', 'machine-fp-002', ['domain' => 'client2.test']);
+            $this->assertTrue($transferred['ok']);
+            $this->assertFalse($mgr->checkEffectiveStatus($lic->license_key, 'machine-fp-001')['ok']);
+            $this->assertTrue($mgr->checkEffectiveStatus($lic->license_key, 'machine-fp-002')['ok']);
+
+            $this->assertTrue($mgr->suspend($lic->license_key, 'تست تعلیق'));
+            $this->assertFalse($mgr->checkEffectiveStatus($lic->license_key, 'machine-fp-002')['ok']);
+
+            $renewed = $mgr->renew($lic->license_key, 365);
+            $this->assertTrue($renewed['ok']);
+            $this->assertTrue($mgr->checkEffectiveStatus($lic->license_key, 'machine-fp-002')['ok']);
+        } finally {
+            DB::table('core_license_installations')->where('license_id', $lic->id)->delete();
+            DB::table('core_licenses')->where('id', $lic->id)->delete();
+        }
+    }
+
+    public function test_arch_8_upgrade_compatibility_with_existing_data_and_legacy_manifests(): void
+    {
+        /** @var \Sazeh\Core\Plugins\DomainPluginRegistry $registry */
+        $registry = app(\Sazeh\Core\Plugins\DomainPluginRegistry::class);
+        /** @var \Sazeh\Core\Plugins\PluginManifestService $manifests */
+        $manifests = app(\Sazeh\Core\Plugins\PluginManifestService::class);
+        $manifests->ensureSchema();
+
+        $legacyKey = 'arch_legacy_' . Str::lower(Str::random(5));
+        $legacyPlugin = new class($legacyKey) implements \Sazeh\Core\Contracts\DomainPluginContract {
+            public function __construct(private string $k) {}
+            public function key(): string { return $this->k; }
+            public function supportedModes(): array { return ['saas_multi_tenant']; }
+            public function homeRoute(): ?string { return null; }
+            public function settingsSchema(): array { return ['label' => 'افزونه قدیمی سازگار']; }
+            public function publicActorRoles(): array { return []; }
+            public function billableFeatures(): array { return []; }
+            public function payableTypes(): array { return []; }
+            public function domainEvents(): array { return []; }
+        };
+
+        try {
+            DB::table('core_plugin_manifests')->insert([
+                'plugin_key' => $legacyKey,
+                'name' => 'قدیمی',
+                'version' => '0.9.0',
+                'is_installed' => 1,
+                'is_active' => 0,
+                'installed_at' => now(),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $registry->register($legacyPlugin);
+            $manifests->syncFromRegistry($registry);
+
+            // همگام‌سازی نسخه جدید نباید وضعیت غیرفعال قبلی مدیر کل را بازنویسی کند
+            $this->assertFalse($manifests->isActive($legacyKey));
+            $resolved = $manifests->resolveManifest($legacyPlugin);
+            $this->assertSame('1.0.0', $resolved['min_core_version']);
+            $this->assertSame([], $resolved['dependencies']);
+        } finally {
+            DB::table('core_plugin_manifests')->where('plugin_key', $legacyKey)->delete();
+            $manifests->flushCache();
         }
     }
 }

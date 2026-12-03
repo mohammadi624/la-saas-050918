@@ -46,7 +46,11 @@ class SazehVerifyCommand extends Command
             ['روتر هوشمند صفحه اصلی ریشه (/)', Route::has('sazeh.root.home')],
             ['سرویس مرکزی سئو (SeoManager + SitemapRegistry)', app()->bound(\Sazeh\Core\Seo\SeoManager::class) && app()->bound(\Sazeh\Core\Seo\SitemapRegistry::class)],
             ['روترهای پویا /robots.txt و /sitemap.xml', Route::has('sazeh.seo.robots') && Route::has('sazeh.seo.sitemap')],
-            ['ثبت صفحات منو در رجیستری ماژول‌ها (Coupons / Plugins / Notifications)', $this->areMenuPagesRegistered()],
+            ['جداسازی اجباری چندمستأجری (BelongsToWorkspace Trait)', trait_exists(\Sazeh\Core\Tenancy\Concerns\BelongsToWorkspace::class)],
+            ['گذرگاه رویدادهای غیرمتمرکز و Feature Flags (EventBus / FeatureFlag)', app()->bound(\Sazeh\Core\Events\EventBusService::class) && app()->bound(\Sazeh\Core\Support\FeatureFlagService::class)],
+            ['سیستم مستقل مدیریت لایسنس و مسیر /admin/license', app()->bound(\App\Modules\Licensing\Services\LicenseManagerService::class) && Route::has('admin.license.index')],
+            ['نسخه‌بندی API و پایش سلامت سرویس (/api/v1/health)', Route::has('api.v1.health') && Route::has('api.v1.license.verify')],
+            ['ثبت صفحات منو در رجیستری ماژول‌ها (Coupons / Plugins / Licensing / Notifications)', $this->areMenuPagesRegistered()],
         ];
 
         $hasError = false;
@@ -133,6 +137,7 @@ class SazehVerifyCommand extends Command
             foreach ([
                 'admin.coupons.index',
                 'admin.plugins.index',
+                'admin.license.index',
                 'admin.notifications.index',
                 'sazeh.notifications.index',
             ] as $routeName) {

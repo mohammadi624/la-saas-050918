@@ -76,7 +76,7 @@
                     <thead>
                         <tr>
                             <th>کلید افزونه</th>
-                            <th>عنوان تنظیمات</th>
+                            <th>عنوان و پیش‌نیازها</th>
                             <th>وضعیت در دیتابیس</th>
                             <th>سازگاری با حالت فعلی</th>
                             <th>صفحه اصلی دامنه</th>
@@ -89,13 +89,16 @@
                         <tr>
                             <td>
                                 <strong dir="ltr">{{ $p['key'] }}</strong>
-                                <span style="font-size:11px;color:var(--muted);">v{{ $p['version'] }}</span>
+                                <span style="font-size:11px;color:var(--muted);">v{{ $p['version'] }} (Core ≥ {{ $p['min_core_version'] ?? '1.0.0' }})</span>
                                 <div style="font-size:11.5px;color:var(--muted);" dir="ltr">{{ $p['class'] }}</div>
                             </td>
                             <td>
                                 {{ $p['settings_label'] }}
                                 @if($p['has_settings'] && $p['is_active'])
                                     <div style="font-size:11.5px;color:#047857;">تب فعال در تنظیمات پلتفرم ({{ $p['settings_group'] }})</div>
+                                @endif
+                                @if(! empty($p['dependencies']))
+                                    <div style="font-size:11.5px;color:{{ ! empty($p['dep_check']['ok']) ? '#0369a1' : '#be123c' }};">وابستگی‌ها: <span dir="ltr">{{ implode(', ', $p['dependencies']) }}</span></div>
                                 @endif
                             </td>
                             <td>

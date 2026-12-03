@@ -54,6 +54,13 @@ class PlatformConfigServiceProvider extends ServiceProvider
         }
 
         foreach ([
+            'packages/sazeh-core/src/Tenancy/Concerns/BelongsToWorkspace.php' => \Sazeh\Core\Tenancy\Concerns\BelongsToWorkspace::class,
+            'packages/sazeh-core/src/Contracts/ManifestAwarePluginContract.php' => \Sazeh\Core\Contracts\ManifestAwarePluginContract::class,
+            'packages/sazeh-core/src/Events/EventBusService.php' => \Sazeh\Core\Events\EventBusService::class,
+            'packages/sazeh-core/src/Support/FeatureFlagService.php' => \Sazeh\Core\Support\FeatureFlagService::class,
+            'app/Modules/Licensing/Services/LicenseManagerService.php' => \App\Modules\Licensing\Services\LicenseManagerService::class,
+            'app/Modules/Licensing/Http/Controllers/AdminLicenseController.php' => \App\Modules\Licensing\Http\Controllers\AdminLicenseController::class,
+            'app/Modules/Api/Http/Controllers/ApiV1Controller.php' => \App\Modules\Api\Http\Controllers\ApiV1Controller::class,
             'packages/sazeh-core/src/Plugins/DomainPluginRegistry.php' => \Sazeh\Core\Plugins\DomainPluginRegistry::class,
             'packages/sazeh-core/src/Http/Middleware/EnsureActiveSubscription.php' => \Sazeh\Core\Http\Middleware\EnsureActiveSubscription::class,
             'app/Modules/Panels/Services/CouponService.php' => \App\Modules\Panels\Services\CouponService::class,
@@ -73,7 +80,7 @@ class PlatformConfigServiceProvider extends ServiceProvider
             'app/Modules/Plugins/Console/MakePluginCommand.php' => \App\Modules\Plugins\Console\MakePluginCommand::class,
         ] as $rel => $cls) {
             $file = base_path($rel);
-            if (file_exists($file) && ! class_exists($cls)) {
+            if (file_exists($file) && ! class_exists($cls) && ! interface_exists($cls) && ! trait_exists($cls)) {
                 require_once $file;
             }
         }
@@ -86,6 +93,18 @@ class PlatformConfigServiceProvider extends ServiceProvider
         }
         if (class_exists(\App\Modules\Panels\Services\UnifiedCheckoutService::class)) {
             $this->app->singleton(\App\Modules\Panels\Services\UnifiedCheckoutService::class);
+        }
+        if (class_exists(\Sazeh\Core\Events\EventBusService::class)
+            && ! $this->app->bound(\Sazeh\Core\Events\EventBusService::class)) {
+            $this->app->singleton(\Sazeh\Core\Events\EventBusService::class);
+        }
+        if (class_exists(\Sazeh\Core\Support\FeatureFlagService::class)
+            && ! $this->app->bound(\Sazeh\Core\Support\FeatureFlagService::class)) {
+            $this->app->singleton(\Sazeh\Core\Support\FeatureFlagService::class);
+        }
+        if (class_exists(\App\Modules\Licensing\Services\LicenseManagerService::class)
+            && ! $this->app->bound(\App\Modules\Licensing\Services\LicenseManagerService::class)) {
+            $this->app->singleton(\App\Modules\Licensing\Services\LicenseManagerService::class);
         }
         if (class_exists(\Sazeh\Core\Plugins\PluginManifestService::class)
             && ! $this->app->bound(\Sazeh\Core\Plugins\PluginManifestService::class)) {
@@ -601,6 +620,10 @@ class PlatformConfigServiceProvider extends ServiceProvider
                 'file' => 'app/Modules/Notifications/NotificationsModule.php',
                 'class' => \App\Modules\Notifications\NotificationsModule::class,
             ],
+            'licensing' => [
+                'file' => 'app/Modules/Licensing/LicensingModule.php',
+                'class' => \App\Modules\Licensing\LicensingModule::class,
+            ],
         ];
     }
 
@@ -962,6 +985,18 @@ class PlatformConfigServiceProvider extends ServiceProvider
         if (file_exists($seoRoutes) && ! \Illuminate\Support\Facades\Route::has('sazeh.seo.robots')) {
             $this->loadRoutesFrom($seoRoutes);
         }
+        $licensingViews = base_path('app/Modules/Licensing/views');
+        if (is_dir($licensingViews)) {
+            $this->loadViewsFrom($licensingViews, 'licensing');
+        }
+        $licensingRoutes = base_path('app/Modules/Licensing/routes.php');
+        if (file_exists($licensingRoutes) && ! \Illuminate\Support\Facades\Route::has('admin.license.index')) {
+            $this->loadRoutesFrom($licensingRoutes);
+        }
+        $apiRoutes = base_path('app/Modules/Api/routes.php');
+        if (file_exists($apiRoutes) && ! \Illuminate\Support\Facades\Route::has('api.v1.health')) {
+            $this->loadRoutesFrom($apiRoutes);
+        }
 
         if ($this->app->runningInConsole()) {
             $consoleCmds = [];
@@ -985,6 +1020,7 @@ class PlatformConfigServiceProvider extends ServiceProvider
                     if (method_exists($schedule, 'command')) {
                         $schedule->command('sazeh:commissions:release')->hourly()->withoutOverlapping();
                         $schedule->command('sazeh:subscriptions:notify-expiring --days=3')->dailyAt('09:30')->withoutOverlapping();
+                        $schedule->command('sazeh:backup --format=zip --cleanup')->dailyAt('03:00')->withoutOverlapping();
                     }
                 });
             }
@@ -1007,13 +1043,28 @@ class PlatformConfigServiceProvider extends ServiceProvider
                     $paid = (int) (($tx->gateway_amount_minor ?? 0) + ($tx->wallet_used_minor ?? 0));
                     $ref = trim((string) ($refId ?: ($tx->ref_id ?? ($tx->uuid ?? ''))));
 
-                    app(\App\Modules\Notifications\Services\NotificationService::class)->notifyUser(
-                        $userId,
-                        'payment.succeeded',
-                        'تایید پرداخت موفق',
-                        "پرداخت «{$desc}» به مبلغ " . number_format($paid) . " تومان با موفقیت ثبت شد. کد پیگیری: {$ref}",
-                        ['workspace_id' => $wsId, 'channels' => ['in_app', 'sms']]
-                    );
+                    $sendNotify = static function () use ($userId, $desc, $paid, $ref, $wsId): void {
+                        app(\App\Modules\Notifications\Services\NotificationService::class)->notifyUser(
+                            $userId,
+                            'payment.succeeded',
+                            'تایید پرداخت موفق',
+                            "پرداخت «{$desc}» به مبلغ " . number_format($paid) . " تومان با موفقیت ثبت شد. کد پیگیری: {$ref}",
+                            ['workspace_id' => $wsId, 'channels' => ['in_app', 'sms']]
+                        );
+                    };
+
+                    $idemKey = trim((string) ($tx->uuid ?? $ref));
+                    if ($idemKey !== '' && class_exists(\Sazeh\Core\Events\EventBusService::class) && app()->bound(\Sazeh\Core\Events\EventBusService::class)) {
+                        app(\Sazeh\Core\Events\EventBusService::class)->consumeOnce(
+                            'payment.succeeded',
+                            'notifications.payment_paid',
+                            $idemKey,
+                            $sendNotify,
+                            ['tx_uuid' => $idemKey, 'user_id' => $userId]
+                        );
+                    } else {
+                        $sendNotify();
+                    }
                 } catch (\Throwable) {
                 }
             });
@@ -1191,6 +1242,10 @@ class PlatformConfigServiceProvider extends ServiceProvider
                 [
                     'panel' => 'platform', 'key' => 'p.coupons', 'title' => 'کدهای تخفیف',
                     'icon' => 'card', 'route' => 'admin.coupons.index', 'permission' => 'panels.manage', 'sort' => 42, 'module' => 'panels',
+                ],
+                [
+                    'panel' => 'platform', 'key' => 'p.license', 'title' => 'مدیریت لایسنس',
+                    'icon' => 'key', 'route' => 'admin.license.index', 'permission' => 'platform-config.view', 'sort' => 44, 'module' => 'licensing',
                 ],
                 [
                     'panel' => 'platform', 'key' => 'p.plugins', 'title' => 'افزونه‌های دامنه',

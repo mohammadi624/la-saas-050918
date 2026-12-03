@@ -39,12 +39,18 @@ class AdminPluginsController extends Controller
             $schema = $plugin->settingsSchema();
             $settingsGroup = 'plugin_' . preg_replace('/[^a-zA-Z0-9_]/', '_', $key);
             $manifest = $manifestRows->get($key);
-            $isActive = $manifest ? (bool) $manifest->is_active : $this->manifests->isActive($key);
+            $resolved = $this->manifests->resolveManifest($plugin);
+            $isActive = $manifest ? (bool) ($manifest->is_active ?? $this->manifests->isActive($key)) : $this->manifests->isActive($key);
+            $depCheck = $this->manifests->checkDependencies($key, $this->registry);
 
             $plugins[] = [
                 'key' => $key,
                 'class' => get_class($plugin),
-                'version' => (string) ($manifest->version ?? '1.0.0'),
+                'version' => (string) ($manifest->version ?? $resolved['version']),
+                'min_core_version' => (string) ($manifest->min_core_version ?? $resolved['min_core_version']),
+                'dependencies' => $resolved['dependencies'],
+                'dep_check' => $depCheck,
+                'dependents' => $this->manifests->dependentsOf($key),
                 'is_active' => $isActive,
                 'supported_modes' => $modes,
                 'supports_current' => $supportsCurrent,
@@ -63,6 +69,7 @@ class AdminPluginsController extends Controller
         return view('plugins::index', [
             'plugins' => $plugins,
             'currentMode' => $currentMode,
+            'coreVersion' => PluginManifestService::CORE_VERSION,
             'homeInfo' => $this->homeResolver->describe(),
             'allBillableFeatures' => $this->registry->allBillableFeatures(),
             'allPayableTypes' => $this->registry->allPayableTypes(),
@@ -77,11 +84,35 @@ class AdminPluginsController extends Controller
 
         $currentlyActive = $this->manifests->isActive($key);
         $target = $request->has('active') ? $request->boolean('active') : ! $currentlyActive;
+
+        if ($target) {
+            $dep = $this->manifests->checkDependencies($key, $this->registry);
+            if (! $dep['ok']) {
+                $parts = [];
+                if ($dep['core_incompatible'] !== null) {
+                    $parts[] = "حداقل نسخه هسته موردنیاز: {$dep['core_incompatible']}";
+                }
+                if ($dep['missing'] !== []) {
+                    $parts[] = 'افزونه‌های نصب‌نشده: ' . implode('، ', $dep['missing']);
+                }
+                if ($dep['inactive'] !== []) {
+                    $parts[] = 'افزونه‌های غیرفعال پیش‌نیاز: ' . implode('، ', $dep['inactive']);
+                }
+
+                return back()->with('error', 'امکان فعال‌سازی وجود ندارد — ' . implode(' | ', $parts));
+            }
+        } elseif (! $request->boolean('force')) {
+            $dependents = $this->manifests->dependentsOf($key);
+            if ($dependents !== []) {
+                return back()->with('error', 'افزونه‌های فعال زیر به این افزونه وابسته هستند: ' . implode('، ', $dependents));
+            }
+        }
+
         $this->manifests->setActive($key, $target);
 
         $msg = $target
             ? "افزونه «{$key}» با موفقیت فعال شد و تنظیمات آن به پنل اضافه گردید."
-            : "افزونه «{$key}» غیرفعال شد (فایل‌ها و داده‌ها حفظ شده‌اند).";
+            : "افزونه «{$key}» غیرفعال شد (فایل‌ها و داده‌های دیتابیس حفظ شده‌اند).";
 
         return back()->with('success', $msg);
     }
