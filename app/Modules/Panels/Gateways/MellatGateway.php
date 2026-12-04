@@ -4,6 +4,7 @@ namespace App\Modules\Panels\Gateways;
 
 use App\Modules\Panels\Contracts\PaymentGatewayInterface;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Route;
 
 /**
  * ساختار کلاس درگاه به‌پرداخت ملت متصل به کدهای جدول payment_gateways
@@ -72,13 +73,28 @@ final class MellatGateway implements PaymentGatewayInterface
             $parts = explode(',', (string) ($res->return ?? ''));
             if (($parts[0] ?? '') === '0' && ! empty($parts[1])) {
                 $txId = (int) ($meta['transaction_id'] ?? $orderId);
+                $redirectUrl = null;
+                if (! empty($meta['mellat_redirect_url'])) {
+                    $base = (string) $meta['mellat_redirect_url'];
+                    $sep = str_contains($base, '?') ? '&' : '?';
+                    $redirectUrl = $base . $sep . 'ref=' . urlencode($parts[1]);
+                } elseif (! empty($meta['payable_uuid']) && Route::has('panels.unified.mellat-redirect')) {
+                    $redirectUrl = route('panels.unified.mellat-redirect', array_filter([
+                        'uuid' => (string) $meta['payable_uuid'],
+                        'sig' => $meta['payable_sig'] ?? null,
+                        'ref' => $parts[1],
+                    ], static fn ($v) => $v !== null && $v !== ''));
+                } else {
+                    $redirectUrl = route('panels.payment.mellat-redirect', [
+                        'transaction' => $txId,
+                        'ref' => $parts[1],
+                    ]);
+                }
+
                 return [
                     'ok' => true,
                     'authority' => $parts[1],
-                    'redirect_url' => route('panels.payment.mellat-redirect', [
-                        'transaction' => $txId,
-                        'ref' => $parts[1],
-                    ]),
+                    'redirect_url' => $redirectUrl,
                     'message' => null,
                     'raw' => ['RefId' => $parts[1]],
                 ];

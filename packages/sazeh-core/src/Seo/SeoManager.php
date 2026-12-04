@@ -139,6 +139,7 @@ final class SeoManager
             'media',
             'panels/unified',
             'auth/',
+            strtolower(class_exists(\App\Modules\Auth\Support\PlatformOwnerAuthService::class) ? \App\Modules\Auth\Support\PlatformOwnerAuthService::loginPrefix() : 'owner-portal'),
         ];
 
         foreach ($prefixes as $prefix) {

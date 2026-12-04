@@ -218,6 +218,18 @@ class PlatformConfigServiceProvider extends ServiceProvider
         if (file_exists($regOtpMiddlewareFile) && !class_exists(\App\Modules\Auth\Http\Middleware\VerifyRegistrationCode::class)) {
             require_once $regOtpMiddlewareFile;
         }
+        $platformOwnerServiceFile = base_path('app/Modules/Auth/Support/PlatformOwnerAuthService.php');
+        if (file_exists($platformOwnerServiceFile) && !class_exists(\App\Modules\Auth\Support\PlatformOwnerAuthService::class)) {
+            require_once $platformOwnerServiceFile;
+        }
+        $platformOwnerControllerFile = base_path('app/Modules/Auth/Http/Controllers/PlatformOwnerAuthController.php');
+        if (file_exists($platformOwnerControllerFile) && !class_exists(\App\Modules\Auth\Http\Controllers\PlatformOwnerAuthController::class)) {
+            require_once $platformOwnerControllerFile;
+        }
+        $platformOwner2faMwFile = base_path('app/Modules/Auth/Http/Middleware/EnforcePlatformAdminTwoFactor.php');
+        if (file_exists($platformOwner2faMwFile) && !class_exists(\App\Modules\Auth\Http\Middleware\EnforcePlatformAdminTwoFactor::class)) {
+            require_once $platformOwner2faMwFile;
+        }
 
         try {
             if ($this->app->bound('router')) {
@@ -253,6 +265,15 @@ class PlatformConfigServiceProvider extends ServiceProvider
                         'web',
                         \App\Modules\Auth\Http\Middleware\VerifyRegistrationCode::class
                     );
+                }
+                if (class_exists(\App\Modules\Auth\Http\Middleware\EnforcePlatformAdminTwoFactor::class)) {
+                    $twoFactorMw = \App\Modules\Auth\Http\Middleware\EnforcePlatformAdminTwoFactor::class;
+                    $router->pushMiddlewareToGroup('web', $twoFactorMw);
+                    if (method_exists($router, 'prependMiddlewareToGroup')) {
+                        $router->prependMiddlewareToGroup('sazeh', $twoFactorMw);
+                    } else {
+                        $router->pushMiddlewareToGroup('sazeh', $twoFactorMw);
+                    }
                 }
             }
         } catch (\Throwable) {

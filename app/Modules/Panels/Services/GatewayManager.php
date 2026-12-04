@@ -10,13 +10,15 @@ use App\Modules\Panels\Gateways\SandboxGateway;
 use App\Modules\Panels\Gateways\ZarinpalGateway;
 use App\Modules\Panels\Models\PaymentGatewaySetting;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Sazeh\Core\Contracts\PayableContract;
 use Sazeh\Core\Contracts\PaymentGatewayContract;
 use Sazeh\Core\Contracts\PlatformSettingsContract;
 
 /**
- * خواندن لیست درگاه‌های فعال از جدول دیتابیس (payment_gateways) + قرارداد تنظیمات هسته
- * و تزریق پیاده‌سازی استاندارد (Zarinpal / MelliSadad / Mellat / Sandbox / ...).
+ * مدیریت مرکزی درگاه‌های پرداخت و پل یکپارچه به قرارداد پرداخت هسته (PayableContract).
+ * تمامی افزونه‌های دامنه و سفارش‌های پنل می‌توانند مستقیماً از متدهای startPayable / verifyPayable / refundPayable استفاده کنند.
  */
 final class GatewayManager
 {
@@ -64,6 +66,87 @@ final class GatewayManager
         return $fallback;
     }
 
+    public function resolveForPayable(PayableContract $payable, ?string $requestedDriver = null): PaymentGatewayInterface
+    {
+        return $this->resolve($requestedDriver);
+    }
+
+    /**
+     * شروع فرآیند پرداخت یکپارچه برای هر مدل پیاده‌ساز PayableContract
+     * (پشتیبانی کامل از کد تخفیف، کیف پول، درگاه‌های بانکی و شبیه‌ساز).
+     *
+     * @param array{promo_code?:?string, coupon_code?:?string, use_wallet?:bool, gateway_driver?:?string, customer_meta?:array, scope?:string, return_url?:?string} $options
+     * @return array{ok:bool, paid_immediately:bool, transaction:?object, redirect_url:?string, message:?string}
+     */
+    public function startPayable(PayableContract $payable, array $options = []): array
+    {
+        return $this->checkout()->initiatePayment($payable, $options);
+    }
+
+    /**
+     * تایید بازگشت درگاه برای تراکنش یکپارچه (GET/POST Callback یا Sandbox).
+     *
+     * @return array{ok:bool, already_paid?:bool, message:string, transaction:?object}
+     */
+    public function verifyPayable(object|string $txOrUuid, array $payload = [], ?PayableContract $explicitPayable = null): array
+    {
+        return $this->checkout()->verifyCallback($txOrUuid, $payload, $explicitPayable);
+    }
+
+    /**
+     * استرداد تراکنش پرداخت‌شده به کیف پول کاربر و برگشت مصرف کوپن تخفیف.
+     *
+     * @return array{ok:bool, message:string, refunded_amount_minor:int}
+     */
+    public function refundPayable(string $txUuid, string $reason = '', bool $toWallet = true): array
+    {
+        return $this->checkout()->refundTransaction($txUuid, $reason, $toWallet);
+    }
+
+    /**
+     * ثبت Resolver برای بازسازی موجودیت PayableContract در زمان Callback یا استرداد.
+     *
+     * @param callable(int|string): ?PayableContract $resolver
+     */
+    public function registerPayableResolver(string $payableType, callable $resolver): self
+    {
+        $this->checkout()->registerResolver($payableType, $resolver);
+
+        return $this;
+    }
+
+    /**
+     * پیش‌نمایش و محاسبه اعتبار کد تخفیف روی یک PayableContract پیش از شروع پرداخت.
+     *
+     * @return array{valid:bool, code:?string, discount_minor:int, final_amount_minor:int, source:?string, message:?string}
+     */
+    public function previewCouponForPayable(PayableContract $payable, string $code, ?string $scope = null): array
+    {
+        $gross = max(0, $payable->grossAmountMinor());
+        $res = $this->coupons()->validateAndCalculate(
+            $code,
+            $gross,
+            $payable->payerUserId(),
+            $scope ?? $payable->payableType(),
+            $payable->workspaceId()
+        );
+        $discount = (int) ($res['discount_minor'] ?? 0);
+
+        return array_merge($res, [
+            'final_amount_minor' => max(0, $gross - $discount),
+        ]);
+    }
+
+    private function checkout(): UnifiedCheckoutService
+    {
+        return app(UnifiedCheckoutService::class);
+    }
+
+    private function coupons(): CouponService
+    {
+        return app(CouponService::class);
+    }
+
     private function buildFromDatabaseRow(PaymentGatewaySetting $row, string $currency): PaymentGatewayInterface
     {
         $merchantId = (string) ($row->merchant_id ?? '');
@@ -83,6 +166,7 @@ final class GatewayManager
                 terminalId: $terminalId,
                 apiKey: $apiKey,
                 currency: $currency,
+                sandbox: (bool) $row->is_sandbox,
             ),
         };
     }
@@ -109,7 +193,32 @@ final class GatewayManager
 
     public function callbackUrl(): string
     {
-        return route('panels.payment.callback');
+        return Route::has('panels.payment.callback')
+            ? route('panels.payment.callback')
+            : url('/panel/panels/payment/callback');
+    }
+
+    public function unifiedCallbackUrl(): string
+    {
+        return Route::has('panels.unified.callback')
+            ? route('panels.unified.callback')
+            : url('/panels/unified/callback');
+    }
+
+    public function unifiedMellatRedirectUrl(string $uuid, string $refId = '', ?string $sig = null): string
+    {
+        $sigVal = ($sig !== null && $sig !== '') ? $sig : $this->checkout()->signUuid($uuid);
+        if (Route::has('panels.unified.mellat-redirect')) {
+            return route('panels.unified.mellat-redirect', array_filter([
+                'uuid' => $uuid,
+                'sig' => $sigVal,
+                'ref' => $refId !== '' ? $refId : null,
+            ], static fn ($v) => $v !== null && $v !== ''));
+        }
+
+        return url('/panels/unified/mellat-redirect/' . urlencode($uuid))
+            . '?sig=' . urlencode($sigVal)
+            . ($refId !== '' ? '&ref=' . urlencode($refId) : '');
     }
 
     /**

@@ -1,6 +1,8 @@
 <?php
 
 use App\Modules\Auth\Http\Controllers\CaptchaController;
+use App\Modules\Auth\Http\Controllers\PlatformOwnerAuthController;
+use App\Modules\Auth\Support\PlatformOwnerAuthService;
 use App\Modules\Auth\Http\Controllers\PasswordRecoveryController;
 use App\Modules\Auth\Http\Controllers\RegistrationVerificationController;
 use Illuminate\Support\Facades\Route;
@@ -18,4 +20,26 @@ Route::middleware('web')->group(function () {
     Route::post('/forgot-password/email/verify', [PasswordRecoveryController::class, 'resetByEmailCode'])->name('auth.password.email.verify');
     Route::get('/reset-password/{token}', [PasswordRecoveryController::class, 'showResetForm'])->name('auth.password.reset');
     Route::post('/reset-password', [PasswordRecoveryController::class, 'submitResetForm'])->name('auth.password.update');
+});
+
+// درگاه اختصاصی ورود مالک و تیم مدیریت پلتفرم (احراز هویت دوعاملی اجباری: رمز عبور + کد تایید)
+Route::middleware('web')->group(function () {
+    $ownerPrefix = class_exists(PlatformOwnerAuthService::class)
+        ? PlatformOwnerAuthService::loginPrefix()
+        : 'owner-portal';
+
+    Route::prefix($ownerPrefix)->group(function () {
+        Route::get('/login', [PlatformOwnerAuthController::class, 'showLogin'])->name('sazeh.platform.login');
+        Route::post('/login', [PlatformOwnerAuthController::class, 'verifyCredentials'])
+            ->middleware('throttle:20,1')
+            ->name('sazeh.platform.login.verify');
+        Route::post('/login/verify-code', [PlatformOwnerAuthController::class, 'verifyCode'])
+            ->middleware('throttle:20,1')
+            ->name('sazeh.platform.login.code');
+        Route::post('/login/resend', [PlatformOwnerAuthController::class, 'resendCode'])
+            ->middleware('throttle:10,1')
+            ->name('sazeh.platform.login.resend');
+        Route::post('/login/cancel', [PlatformOwnerAuthController::class, 'cancelChallenge'])
+            ->name('sazeh.platform.login.cancel');
+    });
 });

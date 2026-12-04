@@ -45,9 +45,28 @@ class SazehPilotCoreTest extends TestCase
                 $table->string('referral_code', 32)->nullable();
                 $table->unsignedBigInteger('referred_by_user_id')->nullable();
                 $table->timestamp('mobile_verified_at')->nullable();
+                $table->timestamp('last_login_at')->nullable();
+                $table->string('last_login_ip', 64)->nullable();
+                $table->string('username', 50)->nullable();
+                $table->rememberToken();
                 $table->string('password');
                 $table->timestamps();
                 $table->softDeletes();
+            });
+        } else {
+            Schema::table('users', function (Blueprint $table) {
+                if (!Schema::hasColumn('users', 'last_login_at')) {
+                    $table->timestamp('last_login_at')->nullable();
+                }
+                if (!Schema::hasColumn('users', 'last_login_ip')) {
+                    $table->string('last_login_ip', 64)->nullable();
+                }
+                if (!Schema::hasColumn('users', 'remember_token')) {
+                    $table->rememberToken();
+                }
+                if (!Schema::hasColumn('users', 'username')) {
+                    $table->string('username', 50)->nullable();
+                }
             });
         }
 
@@ -69,6 +88,7 @@ class SazehPilotCoreTest extends TestCase
         if (!Schema::hasTable('core_workspaces')) {
             Schema::create('core_workspaces', function (Blueprint $table) {
                 $table->id();
+                $table->string('uuid', 36)->nullable();
                 $table->unsignedBigInteger('owner_id')->nullable()->index();
                 $table->string('name');
                 $table->string('slug')->nullable()->unique();
@@ -77,13 +97,14 @@ class SazehPilotCoreTest extends TestCase
                 $table->unsignedBigInteger('plan_id')->nullable();
                 $table->longText('settings')->nullable();
                 $table->timestamps();
+                $table->softDeletes();
             });
         }
 
         if (!Schema::hasTable('core_memberships')) {
             Schema::create('core_memberships', function (Blueprint $table) {
                 $table->id();
-                $table->unsignedBigInteger('workspace_id')->index();
+                $table->unsignedBigInteger('workspace_id')->nullable()->index();
                 $table->unsignedBigInteger('user_id')->index();
                 $table->unsignedBigInteger('role_id')->nullable();
                 $table->string('status', 32)->default('active');
@@ -142,6 +163,14 @@ class SazehPilotCoreTest extends TestCase
                 $table->timestamps();
             });
         }
+        if (!Schema::hasTable('core_role_permission')) {
+            Schema::create('core_role_permission', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('permission_id')->index();
+                $table->unsignedBigInteger('role_id')->index();
+                $table->timestamps();
+            });
+        }
 
         if (!Schema::hasTable('core_role_permissions')) {
             Schema::create('core_role_permissions', function (Blueprint $table) {
@@ -157,6 +186,42 @@ class SazehPilotCoreTest extends TestCase
                 $table->id();
                 $table->unsignedBigInteger('menu_item_id')->index();
                 $table->unsignedBigInteger('role_id')->index();
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('core_otp_codes')) {
+            Schema::create('core_otp_codes', function (Blueprint $table) {
+                $table->id();
+                $table->string('target', 40)->index();
+                $table->string('purpose', 20)->default('login');
+                $table->string('code_hash', 255);
+                $table->unsignedTinyInteger('attempts')->default(0);
+                $table->timestamp('expires_at');
+                $table->timestamp('consumed_at')->nullable();
+                $table->string('ip', 45)->nullable();
+                $table->timestamp('created_at')->nullable();
+            });
+        }
+
+        if (!Schema::hasTable('core_settings')) {
+            Schema::create('core_settings', function (Blueprint $table) {
+                $table->id();
+                $table->string('scope', 40)->default('platform');
+                $table->string('key', 100);
+                $table->longText('value')->nullable();
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('core_html_pages')) {
+            Schema::create('core_html_pages', function (Blueprint $table) {
+                $table->id();
+                $table->string('panel', 20);
+                $table->string('original_name', 255)->nullable();
+                $table->longText('content');
+                $table->unsignedInteger('size')->default(0);
+                $table->unsignedBigInteger('updated_by')->nullable();
                 $table->timestamps();
             });
         }
@@ -325,6 +390,9 @@ class SazehPilotCoreTest extends TestCase
         }
         if (class_exists(\Sazeh\Core\Plugins\PluginManifestService::class)) {
             app(\Sazeh\Core\Plugins\PluginManifestService::class)->ensureSchema();
+        }
+        if (class_exists(\App\Modules\Licensing\Services\LicenseManagerService::class)) {
+            app(\App\Modules\Licensing\Services\LicenseManagerService::class)->ensureSchema();
         }
         if (class_exists(\App\Modules\Licensing\Services\LicenseManagerService::class)) {
             app(\App\Modules\Licensing\Services\LicenseManagerService::class)->ensureSchema();
@@ -1609,6 +1677,248 @@ class SazehPilotCoreTest extends TestCase
         } finally {
             DB::table('core_plugin_manifests')->where('plugin_key', $legacyKey)->delete();
             $manifests->flushCache();
+        }
+    }
+
+    public function test_arch_9_platform_owner_separate_two_factor_login_enforcement(): void
+    {
+        $this->assertTrue(Route::has('sazeh.platform.login'));
+        $this->assertTrue(Route::has('sazeh.platform.login.verify'));
+        $this->assertTrue(Route::has('sazeh.platform.login.code'));
+
+        /** @var \Sazeh\Core\Seo\SeoManager $seo */
+        $seo = app(\Sazeh\Core\Seo\SeoManager::class);
+        $prefix = \App\Modules\Auth\Support\PlatformOwnerAuthService::loginPrefix();
+        $this->assertTrue($seo->isPrivatePath($prefix . '/login'));
+
+        $prevCaptchaConfig = config('sazeh.login.captcha');
+        $prevOtpConfig = config('sazeh.login.otp');
+        $prevPasswordConfig = config('sazeh.login.password');
+        $prevEnforceTests = config('sazeh.platform_login.enforce_in_tests');
+        $prevSmsDriver = config('sazeh.sms.driver');
+        $prevSmsGateway = app()->bound(\Sazeh\Core\Sms\SmsGateway::class) ? app(\Sazeh\Core\Sms\SmsGateway::class) : null;
+        if (class_exists(\Sazeh\Core\Sms\LogSmsGateway::class)) {
+            $this->app->singleton(\Sazeh\Core\Sms\SmsGateway::class, \Sazeh\Core\Sms\LogSmsGateway::class);
+        }
+        $this->app->forgetInstance(\Sazeh\Core\Auth\OtpService::class);
+        $this->app->instance(\Sazeh\Core\Auth\OtpService::class, $this->app->make(\Sazeh\Core\Auth\OtpService::class));
+
+        $prevCaptchaRow = Schema::hasTable('platform_settings')
+            ? DB::table('platform_settings')
+                ->where('scope', 'platform')
+                ->whereNull('scope_id')
+                ->where('group_name', 'auth')
+                ->where('setting_key', 'captcha_enabled')
+                ->value('setting_value')
+            : null;
+
+        $roleId = DB::table('core_roles')->insertGetId([
+            'panel' => 'platform',
+            'workspace_id' => null,
+            'scope_key' => 0,
+            'key' => 'admin_' . Str::lower(Str::random(4)),
+            'title' => 'مالک تست امنیتی',
+            'grants_all' => 1,
+            'is_system' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $ownerMobile = '0912' . random_int(1000000, 9999999);
+        $ownerEmail = 'owner_' . Str::lower(Str::random(6)) . '@example.test';
+        $ownerId = DB::table('users')->insertGetId([
+            'name' => 'مالک تست',
+            'email' => $ownerEmail,
+            'mobile' => $ownerMobile,
+            'status' => 'active',
+            'platform_role_id' => $roleId,
+            'password' => Hash::make('OwnerStrong#2026'),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $membershipId = DB::table('core_memberships')->insertGetId([
+            'workspace_id' => null,
+            'user_id' => $ownerId,
+            'role_id' => $roleId,
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $regularEmail = 'regular_' . Str::lower(Str::random(6)) . '@example.test';
+        $regularId = DB::table('users')->insertGetId([
+            'name' => 'کاربر عادی',
+            'email' => $regularEmail,
+            'mobile' => '0913' . random_int(1000000, 9999999),
+            'status' => 'active',
+            'password' => Hash::make('UserPass#2026'),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $wsId = DB::table('core_workspaces')->insertGetId([
+            'uuid' => (string) Str::uuid(),
+            'owner_id' => $regularId,
+            'name' => 'فضای کاری عادی',
+            'slug' => 'reg-ws-' . Str::lower(Str::random(5)),
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $wsRoleId = DB::table('core_roles')->insertGetId([
+            'panel' => 'workspace',
+            'workspace_id' => $wsId,
+            'scope_key' => $wsId,
+            'key' => 'owner',
+            'title' => 'مدیر فضای کاری',
+            'grants_all' => 1,
+            'is_system' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $wsMembershipId = DB::table('core_memberships')->insertGetId([
+            'workspace_id' => $wsId,
+            'user_id' => $regularId,
+            'role_id' => $wsRoleId,
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $assertStepRedirect = function ($resp, string $stepLabel, ?string $expectedUrl = null): void {
+            $status = $resp->getStatusCode();
+            $diag = '';
+            if ($resp->exception) {
+                $diag = get_class($resp->exception) . ': ' . $resp->exception->getMessage()
+                    . ' at ' . $resp->exception->getFile() . ':' . $resp->exception->getLine();
+            }
+            $this->assertTrue(
+                in_array($status, [201, 301, 302, 303, 307, 308], true),
+                "[{$stepLabel}] Expected redirect, got HTTP {$status}. {$diag}"
+            );
+            if ($expectedUrl !== null) {
+                $resp->assertRedirect($expectedUrl);
+            }
+        };
+
+        try {
+            config([
+                'sazeh.login.captcha' => false,
+                'sazeh.login.otp' => true,
+                'sazeh.login.password' => true,
+                'sazeh.sms.driver' => 'log',
+                'sazeh.platform_login.enforce_in_tests' => true,
+            ]);
+            if (Schema::hasTable('platform_settings')) {
+                DB::table('platform_settings')->updateOrInsert(
+                    ['scope' => 'platform', 'scope_id' => null, 'group_name' => 'auth', 'setting_key' => 'captcha_enabled'],
+                    ['setting_value' => '0', 'updated_at' => now(), 'created_at' => now()]
+                );
+            }
+
+            // ۱. ورود مالک از مسیر عمومی /login باید مسدود شود و کاربر لاگین نشود
+            $pubAttempt = $this->post(route('sazeh.login.password'), [
+                'identifier' => $ownerEmail,
+                'password' => 'OwnerStrong#2026',
+            ]);
+            $assertStepRedirect($pubAttempt, 'step-1-block-public-owner');
+            $this->assertGuest();
+
+            // ۲. ورود کاربر عادی از مسیر عمومی /login همچنان بدون تغییر مجاز است
+            $regularUser = User::query()->findOrFail($regularId);
+            $regAttempt = $this->post(route('sazeh.login.password'), [
+                'identifier' => $regularEmail,
+                'password' => 'UserPass#2026',
+            ]);
+            $assertStepRedirect($regAttempt, 'step-2-regular-user-login');
+            $this->assertAuthenticatedAs($regularUser);
+            $this->post('/logout');
+            $this->assertGuest();
+
+            // ۳. دسترسی به /admin با نشست فاقد تایید دوعاملی باید مسدود و به درگاه اختصاصی مالک هدایت شود
+            $owner = User::query()->findOrFail($ownerId);
+            $bypassAttempt = $this->actingAs($owner)->get(route('admin.license.index'));
+            $assertStepRedirect($bypassAttempt, 'step-3-block-admin-without-2fa', route('sazeh.platform.login'));
+            $this->assertGuest();
+
+            // ۴. مرحله اول درگاه اختصاصی مالک (رمز عبور): هنوز Auth::login انجام نمی‌شود
+            $step1 = $this->post(route('sazeh.platform.login.verify'), [
+                'identifier' => $ownerEmail,
+                'password' => 'OwnerStrong#2026',
+            ]);
+            $assertStepRedirect($step1, 'step-4-owner-password-stage', route('sazeh.platform.login'));
+            $this->assertGuest();
+            $this->assertTrue(session()->has(\App\Modules\Auth\Support\PlatformOwnerAuthService::SESSION_PENDING_KEY));
+
+            // ۵. کد اشتباه در مرحله دوم نباید اجازه ورود بدهد
+            /** @var \Sazeh\Core\Auth\OtpService $otpSvc */
+            $otpSvc = app(\Sazeh\Core\Auth\OtpService::class);
+            $issuedCode = method_exists($otpSvc, 'lastIssuedCode') ? $otpSvc->lastIssuedCode() : null;
+            $this->assertNotEmpty($issuedCode);
+            $wrongCode = ($issuedCode === '000000') ? '111111' : '000000';
+
+            $badStep2 = $this->post(route('sazeh.platform.login.code'), ['code' => $wrongCode]);
+            $assertStepRedirect($badStep2, 'step-5-owner-bad-otp', route('sazeh.platform.login'));
+            $this->assertGuest();
+
+            // ۶. کد صحیح در مرحله دوم باید مالک را با نشست دوعاملی معتبر وارد /admin کند
+            $goodStep2 = $this->post(route('sazeh.platform.login.code'), ['code' => $issuedCode]);
+            $assertStepRedirect($goodStep2, 'step-6-owner-valid-otp');
+            $goodStep2->assertSessionHasNoErrors();
+            $this->assertAuthenticatedAs($owner);
+            $this->assertTrue(
+                \App\Modules\Auth\Support\PlatformOwnerAuthService::hasValidTwoFactorSession(request(), $owner)
+            );
+
+            // ۷. پس از ورود دوعاملی معتبر، دسترسی به مسیر مدیریتی باید برقرار باشد و کاربر به لاگین برنگردد
+            $adminOk = $this->get(route('admin.license.index'));
+            $this->assertSame(
+                200,
+                $adminOk->getStatusCode(),
+                $adminOk->exception ? (get_class($adminOk->exception) . ': ' . $adminOk->exception->getMessage() . ' at ' . $adminOk->exception->getFile() . ':' . $adminOk->exception->getLine()) : ''
+            );
+        } finally {
+            $this->app->forgetInstance(\Sazeh\Core\Auth\OtpService::class);
+            if ($prevSmsGateway !== null) {
+                $this->app->instance(\Sazeh\Core\Sms\SmsGateway::class, $prevSmsGateway);
+            }
+            config([
+                'sazeh.login.captcha' => $prevCaptchaConfig,
+                'sazeh.login.otp' => $prevOtpConfig,
+                'sazeh.login.password' => $prevPasswordConfig,
+                'sazeh.sms.driver' => $prevSmsDriver,
+                'sazeh.platform_login.enforce_in_tests' => $prevEnforceTests,
+            ]);
+            if (Schema::hasTable('platform_settings')) {
+                if ($prevCaptchaRow === null) {
+                    DB::table('platform_settings')
+                        ->where('scope', 'platform')
+                        ->whereNull('scope_id')
+                        ->where('group_name', 'auth')
+                        ->where('setting_key', 'captcha_enabled')
+                        ->delete();
+                } else {
+                    DB::table('platform_settings')
+                        ->where('scope', 'platform')
+                        ->whereNull('scope_id')
+                        ->where('group_name', 'auth')
+                        ->where('setting_key', 'captcha_enabled')
+                        ->update(['setting_value' => $prevCaptchaRow]);
+                }
+            }
+            if (Schema::hasTable('core_otp_codes')) {
+                DB::table('core_otp_codes')->where('target', $ownerMobile)->delete();
+            }
+            if (Schema::hasTable('core_audit_logs')) {
+                DB::table('core_audit_logs')->whereIn('actor_id', [$ownerId, $regularId])->delete();
+            }
+            DB::table('core_memberships')->whereIn('id', [$membershipId, $wsMembershipId])->delete();
+            DB::table('core_workspaces')->where('id', $wsId)->delete();
+            DB::table('core_roles')->whereIn('id', [$roleId, $wsRoleId])->delete();
+            DB::table('users')->whereIn('id', [$ownerId, $regularId])->delete();
         }
     }
 }

@@ -18,6 +18,7 @@ final class DatabaseRestGateway implements PaymentGatewayInterface
         private readonly string $terminalId,
         private readonly string $apiKey,
         private readonly string $currency = 'IRT',
+        private readonly bool $sandbox = false,
     ) {
     }
 
@@ -58,6 +59,7 @@ final class DatabaseRestGateway implements PaymentGatewayInterface
         $headers = array_filter([
             'X-API-KEY' => $this->apiKey ?: null,
             'Authorization' => $this->apiKey ? 'Bearer ' . $this->apiKey : null,
+            'X-SANDBOX' => $this->sandbox ? '1' : null,
         ]);
 
         try {
@@ -125,6 +127,7 @@ final class DatabaseRestGateway implements PaymentGatewayInterface
             'sep' => 'https://sep.shaparak.ir/verifyTxnRandomSessionkey/ipg/VerifyTransaction',
             'nextpay' => 'https://nextpay.org/nx/gateway/verify',
             'payping' => 'https://api.payping.ir/v2/pay/verify',
+            'pasargad' => 'https://pep.shaparak.ir/Api/v1/Payment/VerifyPayment',
             default => '',
         };
 
@@ -139,6 +142,7 @@ final class DatabaseRestGateway implements PaymentGatewayInterface
         $headers = array_filter([
             'X-API-KEY' => $this->apiKey ?: null,
             'Authorization' => $this->apiKey ? 'Bearer ' . $this->apiKey : null,
+            'X-SANDBOX' => $this->sandbox ? '1' : null,
         ]);
 
         try {
@@ -165,8 +169,8 @@ final class DatabaseRestGateway implements PaymentGatewayInterface
         $json = $res->json() ?? [];
         $ok = $res->successful() && (
             ! empty($json['ok'])
-            || (int) ($json['result'] ?? -1) === 100
-            || (int) ($json['status'] ?? -1) === 100
+            || in_array((int) ($json['result'] ?? -1), [100, 201], true)
+            || in_array((int) ($json['status'] ?? -1), [100, 101], true)
             || (int) ($json['code'] ?? -1) === 0
             || (int) ($json['ResultCode'] ?? -1) === 0
         );

@@ -19,6 +19,10 @@ class VerifyLoginCaptcha
             || ($path === 'login/otp' && !$request->filled('code'))
             || ($path === 'customer/login/otp' && !$request->filled('code'));
 
+        $ownerLoginPath = class_exists(\App\Modules\Auth\Support\PlatformOwnerAuthService::class)
+            ? \App\Modules\Auth\Support\PlatformOwnerAuthService::loginPrefix() . '/login'
+            : 'owner-portal/login';
+
         $requiresCaptcha = in_array($path, [
             'login',
             'register',
@@ -26,6 +30,7 @@ class VerifyLoginCaptcha
             'customer/register',
             'forgot-password/mobile/send',
             'forgot-password/email/send',
+            $ownerLoginPath,
         ], true) || $isOtpSend;
 
         if (!$requiresCaptcha || !SazehAuthBridge::isCaptchaEnabled()) {

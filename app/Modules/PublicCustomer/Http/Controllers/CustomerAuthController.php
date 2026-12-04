@@ -134,7 +134,11 @@ class CustomerAuthController extends Controller
 
         if ($request->expectsJson()) {
             $payload = ['ok' => true, 'mobile' => $mobile, 'cooldown' => 60, 'message' => $msg];
-            if ((config('app.debug') || (app()->isLocal() && config('sazeh.sms.driver', 'log') === 'log'))
+            $targetCustomerUser = $exists ? $userModel::where('mobile', $mobile)->first() : null;
+            $isPlatformTarget = class_exists(\App\Modules\Auth\Support\PlatformOwnerAuthService::class)
+                && \App\Modules\Auth\Support\PlatformOwnerAuthService::hasPlatformPanelAccess($targetCustomerUser);
+            if (! $isPlatformTarget
+                && (config('app.debug') || (app()->isLocal() && config('sazeh.sms.driver', 'log') === 'log'))
                 && method_exists($otp, 'lastIssuedCode')) {
                 $devCode = $otp->lastIssuedCode();
                 if (is_string($devCode) && $devCode !== '') {
@@ -315,6 +319,15 @@ class CustomerAuthController extends Controller
         if (!$this->customers->canLoginAsPublicCustomer($user) && !$this->customers->hasSaaSPanelContext($user)) {
             return redirect()->route('customer.login')
                 ->withErrors(['identifier' => 'دسترسی مشتری عمومی برای این حساب فعال نیست.']);
+        }
+        if (class_exists(\App\Modules\Auth\Support\PlatformOwnerAuthService::class)
+            && (! method_exists(\App\Modules\Auth\Support\PlatformOwnerAuthService::class, 'shouldEnforceSeparateLogin')
+                || \App\Modules\Auth\Support\PlatformOwnerAuthService::shouldEnforceSeparateLogin())
+            && \App\Modules\Auth\Support\PlatformOwnerAuthService::hasPlatformPanelAccess($user)) {
+            $this->audit->log('customer.login.blocked_platform', $user, [], $user->getKey());
+
+            return redirect()->route('customer.login')
+                ->withErrors(['identifier' => 'ورود حساب‌های مالک و مدیران پلتفرم از درگاه مشتریان مجاز نیست.']);
         }
 
         $intended = $request->session()->pull('url.intended');

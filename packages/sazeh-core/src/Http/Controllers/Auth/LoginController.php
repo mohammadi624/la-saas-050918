@@ -26,6 +26,28 @@ class LoginController extends Controller
     ) {
     }
 
+    private function isPlatformAccount(?Authenticatable $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+        if (class_exists(\App\Modules\Auth\Support\PlatformOwnerAuthService::class)) {
+            return \App\Modules\Auth\Support\PlatformOwnerAuthService::hasPlatformPanelAccess($user);
+        }
+
+        return false;
+    }
+
+    private function shouldEnforceSeparatePlatformLogin(): bool
+    {
+        if (class_exists(\App\Modules\Auth\Support\PlatformOwnerAuthService::class)
+            && method_exists(\App\Modules\Auth\Support\PlatformOwnerAuthService::class, 'shouldEnforceSeparateLogin')) {
+            return \App\Modules\Auth\Support\PlatformOwnerAuthService::shouldEnforceSeparateLogin();
+        }
+
+        return true;
+    }
+
     private function publicCustomers(): ?\App\Modules\PublicCustomer\Services\PublicCustomerService
     {
         if (class_exists(\App\Modules\PublicCustomer\Services\PublicCustomerService::class)
@@ -81,6 +103,13 @@ class LoginController extends Controller
                 ->withErrors(['identifier' => self::GENERIC.($left > 0 ? " ({$left} تلاش باقی‌مانده)" : '')]);
         }
         RateLimiter::clear($key);
+        if ($this->shouldEnforceSeparatePlatformLogin() && $this->isPlatformAccount($user)) {
+            $this->audit->log('login.blocked_platform_public_route', $user, ['channel' => 'password'], $user->getKey());
+
+            return back()
+                ->withInput($request->only('identifier'))
+                ->withErrors(['identifier' => 'ورود حساب‌های مالک و مدیران پلتفرم فقط از درگاه اختصاصی مدیریت مجاز است.']);
+        }
 
         return $this->complete($request, $user, 'password');
     }
@@ -141,7 +170,9 @@ class LoginController extends Controller
                 'message' => $msg,
             ];
 
-            if (config('app.debug') || (app()->isLocal() && config('sazeh.sms.driver', 'log') === 'log')) {
+            $targetUser = $exists ? config('sazeh.user_model')::where('mobile', $mobile)->first() : null;
+            if (! $this->isPlatformAccount($targetUser)
+                && (config('app.debug') || (app()->isLocal() && config('sazeh.sms.driver', 'log') === 'log'))) {
                 if (method_exists($otp, 'lastIssuedCode')) {
                     $devCode = $otp->lastIssuedCode();
                     if (is_string($devCode) && $devCode !== '') {
@@ -203,6 +234,12 @@ class LoginController extends Controller
                 ->withErrors(['code' => 'کد نامعتبر یا منقضی است.']);
         }
         $request->session()->forget(['sazeh.otp_mobile', 'otp_mobile', 'otp_sent']);
+        if ($this->shouldEnforceSeparatePlatformLogin() && $this->isPlatformAccount($user)) {
+            $this->audit->log('login.blocked_platform_public_otp', $user, ['mobile' => $mobile], $user->getKey());
+
+            return redirect()->route('sazeh.login', ['tab' => 'otp'])
+                ->withErrors(['mobile' => 'ورود حساب‌های مالک و مدیران پلتفرم فقط از درگاه اختصاصی مدیریت مجاز است.']);
+        }
 
         return $this->complete($request, $user, 'otp');
     }
@@ -215,13 +252,27 @@ class LoginController extends Controller
 
             return redirect()->route('sazeh.login')->withErrors(['identifier' => 'امکان ورود با این حساب وجود ندارد. با پشتیبانی تماس بگیرید.']);
         }
+        if ($method !== 'platform_2fa' && $this->shouldEnforceSeparatePlatformLogin() && $this->isPlatformAccount($user)) {
+            $this->audit->log('login.blocked_platform_complete', $user, ['method' => $method], $user->getKey());
+
+            return redirect()->route('sazeh.login')->withErrors(['identifier' => 'ورود حساب‌های مالک و مدیران پلتفرم فقط از درگاه اختصاصی مدیریت مجاز است.']);
+        }
         $intended = session('url.intended');
         Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
         if ($intended) {
             session(['url.intended' => $intended]);
         }
-        $user->forceFill(['last_login_at' => now(), 'last_login_ip' => $request->ip()])->save();
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('users') && \Illuminate\Support\Facades\Schema::hasColumn('users', 'last_login_at')) {
+                $fill = ['last_login_at' => now()];
+                if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'last_login_ip')) {
+                    $fill['last_login_ip'] = $request->ip();
+                }
+                $user->forceFill($fill)->save();
+            }
+        } catch (\Throwable) {
+        }
         $this->audit->log('login.success', $user, ['method' => $method], $user->getKey());
 
         $cust = $this->publicCustomers();
@@ -272,17 +323,24 @@ class LoginController extends Controller
     public function logout(Request $request): RedirectResponse
     {
         $user = Auth::user();
+        $wasPlatform = $this->ctx->has() && $this->ctx->panel() === 'platform';
         $cust = $this->publicCustomers();
         $isPureCustomer = $user && $cust
             && $this->ctx->available($user)->where('ok', true)->isEmpty()
             && $cust->canLoginAsPublicCustomer($user);
 
         $this->audit->log('logout', $user);
+        if (class_exists(\App\Modules\Auth\Support\PlatformOwnerAuthService::class)) {
+            \App\Modules\Auth\Support\PlatformOwnerAuthService::clearTwoFactorSession($request);
+        }
         $this->ctx->forget();
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
+        if ($wasPlatform && \Illuminate\Support\Facades\Route::has('sazeh.platform.login')) {
+            return redirect()->route('sazeh.platform.login')->with('status', 'با موفقیت از پنل مدیریت خارج شدید.');
+        }
         if ($isPureCustomer && \Illuminate\Support\Facades\Route::has('customer.login')) {
             return redirect()->route('customer.login')->with('status', 'با موفقیت خارج شدید.');
         }

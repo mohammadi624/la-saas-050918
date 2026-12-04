@@ -3,6 +3,7 @@
 namespace App\Modules\Panels\Gateways;
 
 use App\Modules\Panels\Contracts\PaymentGatewayInterface;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
 /**
@@ -30,12 +31,25 @@ final class SandboxGateway implements PaymentGatewayInterface
         $authority = 'SBX-' . strtoupper(Str::random(14));
         $txId = (int) ($meta['transaction_id'] ?? 0);
 
-        $redirectUrl = $txId > 0
-            ? route('panels.payment.sandbox', ['transaction' => $txId, 'authority' => $authority])
-            : $callbackUrl . (str_contains($callbackUrl, '?') ? '&' : '?') . http_build_query([
+        if (! empty($meta['sandbox_redirect_url'])) {
+            $base = (string) $meta['sandbox_redirect_url'];
+            $redirectUrl = $base . (str_contains($base, '?') ? '&' : '?') . http_build_query([
+                'authority' => $authority,
+            ]);
+        } elseif (! empty($meta['payable_uuid']) && Route::has('panels.unified.sandbox')) {
+            $redirectUrl = route('panels.unified.sandbox', array_filter([
+                'uuid' => (string) $meta['payable_uuid'],
+                'sig' => $meta['payable_sig'] ?? null,
+                'authority' => $authority,
+            ], static fn ($v) => $v !== null && $v !== ''));
+        } elseif ($txId > 0 && Route::has('panels.payment.sandbox')) {
+            $redirectUrl = route('panels.payment.sandbox', ['transaction' => $txId, 'authority' => $authority]);
+        } else {
+            $redirectUrl = $callbackUrl . (str_contains($callbackUrl, '?') ? '&' : '?') . http_build_query([
                 'authority' => $authority,
                 'Status' => 'OK',
             ]);
+        }
 
         return [
             'ok' => true,

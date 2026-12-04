@@ -66,7 +66,11 @@ class SazehServiceProvider extends ServiceProvider
         $router->aliasMiddleware('sazeh.page', AuthorizePage::class);
         $router->aliasMiddleware('sazeh.can', AuthorizePermission::class);
         $router->aliasMiddleware('sazeh.subscribed', EnsureActiveSubscription::class);
-        $router->middlewareGroup('sazeh', [EnsureContext::class, AuthorizePage::class]);
+        $sazehGroup = [EnsureContext::class, AuthorizePage::class];
+        if (class_exists(\App\Modules\Auth\Http\Middleware\EnforcePlatformAdminTwoFactor::class)) {
+            array_unshift($sazehGroup, \App\Modules\Auth\Http\Middleware\EnforcePlatformAdminTwoFactor::class);
+        }
+        $router->middlewareGroup('sazeh', $sazehGroup);
 
         // ثبت Routeهای همهٔ ماژول‌ها (از جمله هسته)
         $moduleCommands = [];

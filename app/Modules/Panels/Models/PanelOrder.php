@@ -5,8 +5,9 @@ namespace App\Modules\Panels\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Sazeh\Core\Contracts\PayableContract;
 
-class PanelOrder extends Model
+class PanelOrder extends Model implements PayableContract
 {
     protected $table = 'panel_orders';
 
@@ -128,5 +129,82 @@ class PanelOrder extends Model
     public function jalaliCreatedAt(bool $withTime = true): string
     {
         return PanelRules::toJalali($this->created_at, $withTime);
+    }
+
+    public function payableType(): string
+    {
+        return 'panel_order';
+    }
+
+    public function payableId(): int|string
+    {
+        return (int) $this->getKey();
+    }
+
+    public function workspaceId(): ?int
+    {
+        return $this->workspace_id ? (int) $this->workspace_id : null;
+    }
+
+    public function payerUserId(): ?int
+    {
+        return $this->user_id ? (int) $this->user_id : null;
+    }
+
+    public function grossAmountMinor(): int
+    {
+        return max(0, (int) $this->total_amount);
+    }
+
+    public function description(): string
+    {
+        $title = $this->panel?->title ?? ('پنل #' . $this->panel_definition_id);
+        $inv = $this->invoice_number ?: ('ORD-' . $this->getKey());
+
+        return "اشتراک {$title} ({$inv})";
+    }
+
+    public function referralCode(): ?string
+    {
+        $meta = is_array($this->meta) ? $this->meta : [];
+        $code = trim((string) ($meta['referral_code'] ?? ''));
+
+        return $code !== '' ? $code : null;
+    }
+
+    public function markAsPaid(string $gatewayDriver, string $referenceId, int $paidAmountMinor): void
+    {
+        if (class_exists(\App\Modules\Panels\Services\SubscriptionCheckoutService::class)
+            && app()->bound(\App\Modules\Panels\Services\SubscriptionCheckoutService::class)) {
+            app(\App\Modules\Panels\Services\SubscriptionCheckoutService::class)
+                ->activatePaidOrderViaContract($this, $gatewayDriver, $referenceId, $paidAmountMinor);
+
+            return;
+        }
+
+        if ($this->status !== 'paid') {
+            $meta = is_array($this->meta) ? $this->meta : [];
+            $meta['unified_ref_id'] = $referenceId;
+            $meta['unified_paid_amount'] = $paidAmountMinor;
+            $this->forceFill([
+                'status' => 'paid',
+                'gateway' => $gatewayDriver,
+                'meta' => $meta,
+            ])->save();
+        }
+    }
+
+    public function markAsFailed(string $reason): void
+    {
+        if ($this->status === 'paid') {
+            return;
+        }
+
+        $meta = is_array($this->meta) ? $this->meta : [];
+        $meta['failure_reason'] = $reason;
+        $this->forceFill([
+            'status' => 'failed',
+            'meta' => $meta,
+        ])->save();
     }
 }
