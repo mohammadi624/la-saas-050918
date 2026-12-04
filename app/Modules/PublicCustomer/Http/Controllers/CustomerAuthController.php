@@ -132,24 +132,36 @@ class CustomerAuthController extends Controller
 
         $msg = 'اگر حسابی با این شماره ثبت شده باشد، کد ' . config('sazeh.otp.length', 6) . ' رقمی برایتان ارسال شد.';
 
+        $targetCustomerUser = $exists ? $userModel::where('mobile', $mobile)->first() : null;
+        $devCode = null;
+        $canExposeDevCode = class_exists(\App\Modules\Auth\Support\PlatformOwnerAuthService::class)
+            && method_exists(\App\Modules\Auth\Support\PlatformOwnerAuthService::class, 'shouldExposeLocalDevOtp')
+            ? \App\Modules\Auth\Support\PlatformOwnerAuthService::shouldExposeLocalDevOtp($request, $targetCustomerUser)
+            : (config('app.debug') || (app()->isLocal() && config('sazeh.sms.driver', 'log') === 'log'));
+
+        if ($canExposeDevCode && method_exists($otp, 'lastIssuedCode')) {
+            $issued = $otp->lastIssuedCode();
+            if (is_string($issued) && $issued !== '') {
+                $devCode = $issued;
+                $msg .= " (کد آزمایشی: {$devCode})";
+            }
+        }
+
         if ($request->expectsJson()) {
             $payload = ['ok' => true, 'mobile' => $mobile, 'cooldown' => 60, 'message' => $msg];
-            $targetCustomerUser = $exists ? $userModel::where('mobile', $mobile)->first() : null;
-            $isPlatformTarget = class_exists(\App\Modules\Auth\Support\PlatformOwnerAuthService::class)
-                && \App\Modules\Auth\Support\PlatformOwnerAuthService::hasPlatformPanelAccess($targetCustomerUser);
-            if (! $isPlatformTarget
-                && (config('app.debug') || (app()->isLocal() && config('sazeh.sms.driver', 'log') === 'log'))
-                && method_exists($otp, 'lastIssuedCode')) {
-                $devCode = $otp->lastIssuedCode();
-                if (is_string($devCode) && $devCode !== '') {
-                    $payload['dev_code'] = $devCode;
-                }
+            if ($devCode !== null) {
+                $payload['dev_code'] = $devCode;
             }
 
             return response()->json($payload)->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
         }
 
-        return redirect()->route('customer.login', ['tab' => 'otp'])->with('status', $msg);
+        $redirect = redirect()->route('customer.login', ['tab' => 'otp'])->with('status', $msg);
+        if ($devCode !== null) {
+            $redirect->with('otp_dev_code', $devCode);
+        }
+
+        return $redirect;
     }
 
     public function otpVerify(Request $request, OtpService $otp): RedirectResponse
@@ -181,6 +193,17 @@ class CustomerAuthController extends Controller
         }
 
         $request->session()->forget(['sazeh.otp_mobile', 'otp_mobile', 'otp_sent']);
+
+        if (class_exists(\App\Modules\Auth\Support\PlatformOwnerAuthService::class)
+            && (! method_exists(\App\Modules\Auth\Support\PlatformOwnerAuthService::class, 'shouldEnforceSeparateLogin')
+                || \App\Modules\Auth\Support\PlatformOwnerAuthService::shouldEnforceSeparateLogin())
+            && \App\Modules\Auth\Support\PlatformOwnerAuthService::hasPlatformPanelAccess($user)) {
+            $this->audit->log('customer.login.blocked_platform_otp', $user, [], $user->getKey());
+
+            return redirect()->route('customer.login', ['tab' => 'otp'])
+                ->withInput($request->only('mobile'))
+                ->withErrors(['code' => 'کد تایید نامعتبر یا منقضی است.']);
+        }
 
         return $this->completeCustomerLogin($request, $user, 'otp');
     }
@@ -327,7 +350,7 @@ class CustomerAuthController extends Controller
             $this->audit->log('customer.login.blocked_platform', $user, [], $user->getKey());
 
             return redirect()->route('customer.login')
-                ->withErrors(['identifier' => 'ورود حساب‌های مالک و مدیران پلتفرم از درگاه مشتریان مجاز نیست.']);
+                ->withErrors(['identifier' => 'شناسه یا رمز عبور نادرست است.']);
         }
 
         $intended = $request->session()->pull('url.intended');

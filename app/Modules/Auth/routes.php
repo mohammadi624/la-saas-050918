@@ -41,5 +41,19 @@ Route::middleware('web')->group(function () {
             ->name('sazeh.platform.login.resend');
         Route::post('/login/cancel', [PlatformOwnerAuthController::class, 'cancelChallenge'])
             ->name('sazeh.platform.login.cancel');
+
+        Route::get('/forgot-password', [PlatformOwnerAuthController::class, 'showForgotPassword'])
+            ->name('sazeh.platform.password.request');
+        Route::post('/forgot-password/send', [PlatformOwnerAuthController::class, 'sendRecoveryCode'])
+            ->middleware('throttle:10,1')
+            ->name('sazeh.platform.password.send');
+        Route::post('/forgot-password/verify', [PlatformOwnerAuthController::class, 'resetPasswordWithCode'])
+            ->middleware('throttle:20,1')
+            ->name('sazeh.platform.password.reset');
+        Route::post('/forgot-password/resend', [PlatformOwnerAuthController::class, 'resendRecoveryCode'])
+            ->middleware('throttle:10,1')
+            ->name('sazeh.platform.password.resend');
+        Route::post('/forgot-password/cancel', [PlatformOwnerAuthController::class, 'cancelRecovery'])
+            ->name('sazeh.platform.password.cancel');
     });
 });

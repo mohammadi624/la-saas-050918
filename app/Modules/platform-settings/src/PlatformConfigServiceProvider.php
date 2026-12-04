@@ -1879,8 +1879,17 @@ class PlatformConfigServiceProvider extends ServiceProvider
 
             $smsEnabledCfg = filter_var($settings->get('notifications', 'sms_enabled', true), FILTER_VALIDATE_BOOLEAN);
             $smsProviderCfg = strtolower(trim((string) $settings->get('notifications', 'sms_provider', 'log')));
+            if ($smsProviderCfg === 'mellipayamak') {
+                $smsProviderCfg = 'melipayamak';
+            }
+            $smsApiKeyCfg = trim((string) $settings->get('notifications', 'sms_api_key', ''));
+            $smsEndpointCfg = trim((string) $settings->get('notifications', 'sms_custom_endpoint', ''));
+            $smsUsesLog = ! $smsEnabledCfg
+                || $smsProviderCfg === ''
+                || $smsProviderCfg === 'log'
+                || ($smsProviderCfg === 'custom_http' ? $smsEndpointCfg === '' : $smsApiKeyCfg === '');
             config([
-                'sazeh.sms.driver' => $smsEnabledCfg && $smsProviderCfg !== '' ? $smsProviderCfg : 'log',
+                'sazeh.sms.driver' => $smsUsesLog ? 'log' : $smsProviderCfg,
             ]);
 
             $smtpHost = trim((string) $settings->get('notifications', 'smtp_host', ''));

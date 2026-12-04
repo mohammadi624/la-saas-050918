@@ -19,6 +19,22 @@ final class SmsManager implements SmsGateway
     ) {
     }
 
+    public function isLogFallbackActive(): bool
+    {
+        $enabled = filter_var($this->settings->get('notifications', 'sms_enabled', true), FILTER_VALIDATE_BOOLEAN);
+        $provider = strtolower(trim((string) $this->settings->get('notifications', 'sms_provider', config('sazeh.sms.driver', 'log'))));
+        if ($provider === 'mellipayamak') {
+            $provider = 'melipayamak';
+        }
+        $apiKey = trim((string) $this->settings->get('notifications', 'sms_api_key', ''));
+        $endpoint = trim((string) $this->settings->get('notifications', 'sms_custom_endpoint', ''));
+
+        return ! $enabled
+            || $provider === ''
+            || $provider === 'log'
+            || ($provider === 'custom_http' ? $endpoint === '' : $apiKey === '');
+    }
+
     public function send(string $mobile, string $message): void
     {
         $this->sendWithResult($mobile, $message);

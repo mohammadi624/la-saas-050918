@@ -416,7 +416,7 @@
                     </div>
                     <span class="brand-title">{{ $siteName }}</span>
                 </div>
-                <a href="/login" class="top-back">→ بازگشت به ورود</a>
+                <a href="{{ $backLoginUrl ?? url('/login') }}" class="top-back">→ بازگشت به ورود</a>
             </div>
             <h1>بازیابی رمز عبور</h1>
             <p class="lead">روش بازیابی خود را انتخاب کنید؛ کد تایید ۶ رقمی به موبایل یا لینک و کد امنیتی به ایمیل شما ارسال می‌شود.</p>
@@ -453,6 +453,7 @@
                     <form action="{{ route('auth.password.mobile.verify') }}" method="POST">
                         @csrf
                         <input type="hidden" name="mobile" value="{{ $target }}">
+                        <input type="hidden" name="from" value="{{ $from ?? '' }}">
                         <div class="field">
                             <label class="lbl">شماره موبایل تاییدشده</label>
                             <input type="text" value="{{ $target }}" disabled dir="ltr" class="inp" style="background:#f8fafc;font-family:monospace;">
@@ -466,7 +467,7 @@
                             <div class="input-wrap">
                                 <input id="m_pass" type="password" name="password" required minlength="{{ $passwordMin }}" dir="ltr" class="inp has-eye">
                                 <button type="button" class="eye-btn js-eye-toggle" data-target="m_pass" aria-label="نمایش رمز عبور">
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                                    <svg class="eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
                                 </button>
                             </div>
                         </div>
@@ -475,7 +476,7 @@
                             <div class="input-wrap">
                                 <input id="m_pass_conf" type="password" name="password_confirmation" required minlength="{{ $passwordMin }}" dir="ltr" class="inp has-eye">
                                 <button type="button" class="eye-btn js-eye-toggle" data-target="m_pass_conf" aria-label="نمایش تکرار رمز عبور">
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                                    <svg class="eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
                                 </button>
                             </div>
                         </div>
@@ -514,6 +515,7 @@
                     <form action="{{ route('auth.password.email.verify') }}" method="POST">
                         @csrf
                         <input type="hidden" name="email" value="{{ $target }}">
+                        <input type="hidden" name="from" value="{{ $from ?? '' }}">
                         <div class="field">
                             <label class="lbl">ایمیل تاییدشده</label>
                             <input type="text" value="{{ $target }}" disabled dir="ltr" class="inp" style="background:#f8fafc;">
@@ -527,7 +529,7 @@
                             <div class="input-wrap">
                                 <input id="e_pass" type="password" name="password" required minlength="{{ $passwordMin }}" dir="ltr" class="inp has-eye">
                                 <button type="button" class="eye-btn js-eye-toggle" data-target="e_pass" aria-label="نمایش رمز عبور">
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                                    <svg class="eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
                                 </button>
                             </div>
                         </div>
@@ -536,7 +538,7 @@
                             <div class="input-wrap">
                                 <input id="e_pass_conf" type="password" name="password_confirmation" required minlength="{{ $passwordMin }}" dir="ltr" class="inp has-eye">
                                 <button type="button" class="eye-btn js-eye-toggle" data-target="e_pass_conf" aria-label="نمایش تکرار رمز عبور">
-                                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                                    <svg class="eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
                                 </button>
                             </div>
                         </div>
@@ -621,7 +623,14 @@
                 btn.addEventListener('click', function () {
                     var target = document.getElementById(btn.getAttribute('data-target'));
                     if (!target) return;
-                    target.type = target.type === 'password' ? 'text' : 'password';
+                    var showing = target.type === 'text';
+                    target.type = showing ? 'password' : 'text';
+                    var o = btn.querySelector('.eye-open');
+                    var c = btn.querySelector('.eye-closed');
+                    if (o && c) {
+                        o.classList.toggle('hidden', !showing);
+                        c.classList.toggle('hidden', showing);
+                    }
                 });
             });
 

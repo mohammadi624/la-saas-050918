@@ -190,6 +190,28 @@ class SazehPilotCoreTest extends TestCase
             });
         }
 
+        if (!Schema::hasTable('password_reset_tokens')) {
+            Schema::create('password_reset_tokens', function (Blueprint $table) {
+                $table->string('email')->primary();
+                $table->string('token');
+                $table->timestamp('created_at')->nullable();
+            });
+        }
+
+        if (!Schema::hasTable('core_password_reset_otps')) {
+            Schema::create('core_password_reset_otps', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('user_id')->index();
+                $table->string('channel', 20)->index();
+                $table->string('identifier', 190)->index();
+                $table->string('code_hash');
+                $table->string('token_hash')->nullable();
+                $table->unsignedInteger('attempts')->default(0);
+                $table->timestamp('expires_at');
+                $table->timestamps();
+            });
+        }
+
         if (!Schema::hasTable('core_otp_codes')) {
             Schema::create('core_otp_codes', function (Blueprint $table) {
                 $table->id();
@@ -1746,11 +1768,12 @@ class SazehPilotCoreTest extends TestCase
             'updated_at' => now(),
         ]);
 
+        $regularMobile = '0913' . random_int(1000000, 9999999);
         $regularEmail = 'regular_' . Str::lower(Str::random(6)) . '@example.test';
         $regularId = DB::table('users')->insertGetId([
             'name' => 'کاربر عادی',
             'email' => $regularEmail,
-            'mobile' => '0913' . random_int(1000000, 9999999),
+            'mobile' => $regularMobile,
             'status' => 'active',
             'password' => Hash::make('UserPass#2026'),
             'created_at' => now(),
@@ -1826,6 +1849,9 @@ class SazehPilotCoreTest extends TestCase
             ]);
             $assertStepRedirect($pubAttempt, 'step-1-block-public-owner');
             $this->assertGuest();
+            $pubErrText = implode(' ', session('errors')->all());
+            $this->assertStringNotContainsString('مالک', $pubErrText);
+            $this->assertStringNotContainsString('درگاه اختصاصی', $pubErrText);
 
             // ۲. ورود کاربر عادی از مسیر عمومی /login همچنان بدون تغییر مجاز است
             $regularUser = User::query()->findOrFail($regularId);
@@ -1837,6 +1863,17 @@ class SazehPilotCoreTest extends TestCase
             $this->assertAuthenticatedAs($regularUser);
             $this->post('/logout');
             $this->assertGuest();
+
+            // ۲-ب. درخواست OTP برای کاربر عادی در حالت لوکال/لاگ باید کد آزمایشی را برگرداند، اما برای مالک هرگز برنگرداند
+            $regOtpJson = $this->postJson(route('sazeh.login.otp'), ['mobile' => $regularMobile]);
+            $regOtpJson->assertOk()->assertJsonPath('ok', true);
+            $this->assertNotEmpty($regOtpJson->json('dev_code'));
+            $this->assertStringContainsString((string) $regOtpJson->json('dev_code'), (string) $regOtpJson->json('message'));
+
+            $ownerOtpLeakCheck = $this->postJson(route('sazeh.login.otp'), ['mobile' => $ownerMobile]);
+            $ownerOtpLeakCheck->assertOk()->assertJsonPath('ok', true);
+            $this->assertNull($ownerOtpLeakCheck->json('dev_code'));
+            $this->assertStringNotContainsString('کد آزمایشی', (string) $ownerOtpLeakCheck->json('message'));
 
             // ۳. دسترسی به /admin با نشست فاقد تایید دوعاملی باید مسدود و به درگاه اختصاصی مالک هدایت شود
             $owner = User::query()->findOrFail($ownerId);
@@ -1910,7 +1947,249 @@ class SazehPilotCoreTest extends TestCase
                 }
             }
             if (Schema::hasTable('core_otp_codes')) {
-                DB::table('core_otp_codes')->where('target', $ownerMobile)->delete();
+                DB::table('core_otp_codes')->whereIn('target', [$ownerMobile, $regularMobile])->delete();
+            }
+            if (Schema::hasTable('core_audit_logs')) {
+                DB::table('core_audit_logs')->whereIn('actor_id', [$ownerId, $regularId])->delete();
+            }
+            DB::table('core_memberships')->whereIn('id', [$membershipId, $wsMembershipId])->delete();
+            DB::table('core_workspaces')->where('id', $wsId)->delete();
+            DB::table('core_roles')->whereIn('id', [$roleId, $wsRoleId])->delete();
+            DB::table('users')->whereIn('id', [$ownerId, $regularId])->delete();
+        }
+    }
+
+    public function test_arch_9b_password_visibility_and_forgot_password_flows(): void
+    {
+        $this->ensureInMemoryTestingSchema();
+
+        $ownerEmail = 'owner.rec.' . uniqid() . '@example.com';
+        $ownerMobile = '0912' . random_int(1000000, 9999999);
+        $regularMobile = '0913' . random_int(1000000, 9999999);
+        $regularEmail = 'user.rec.' . uniqid() . '@example.com';
+
+        $roleId = DB::table('core_roles')->insertGetId([
+            'panel' => 'platform',
+            'workspace_id' => null,
+            'scope_key' => 0,
+            'key' => 'admin_rec_' . Str::lower(Str::random(4)),
+            'title' => 'مالک تست بازیابی',
+            'grants_all' => 1,
+            'is_system' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $ownerId = DB::table('users')->insertGetId([
+            'name' => 'Owner Recovery Test',
+            'email' => $ownerEmail,
+            'mobile' => $ownerMobile,
+            'password' => Hash::make('OldOwner#2026'),
+            'status' => 'active',
+            'platform_role_id' => $roleId,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $membershipId = DB::table('core_memberships')->insertGetId([
+            'workspace_id' => null,
+            'user_id' => $ownerId,
+            'role_id' => $roleId,
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $regularId = DB::table('users')->insertGetId([
+            'name' => 'Regular Recovery User',
+            'email' => $regularEmail,
+            'mobile' => $regularMobile,
+            'password' => Hash::make('OldUser#2026'),
+            'status' => 'active',
+            'platform_role_id' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $wsId = DB::table('core_workspaces')->insertGetId([
+            'uuid' => (string) Str::uuid(),
+            'owner_id' => $regularId,
+            'name' => 'Workspace Recovery Test',
+            'slug' => 'ws-rec-' . Str::lower(Str::random(5)),
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $wsRoleId = DB::table('core_roles')->insertGetId([
+            'panel' => 'workspace',
+            'workspace_id' => $wsId,
+            'scope_key' => $wsId,
+            'key' => 'owner',
+            'title' => 'کاربر تست بازیابی',
+            'grants_all' => 1,
+            'is_system' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $wsMembershipId = DB::table('core_memberships')->insertGetId([
+            'workspace_id' => $wsId,
+            'user_id' => $regularId,
+            'role_id' => $wsRoleId,
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $prevCaptchaConfig = config('sazeh.login.captcha');
+        $prevEnforceTests = config('sazeh.platform_login.enforce_in_tests');
+        $prevSmsDriver = config('sazeh.sms.driver');
+        $prevCaptchaRow = Schema::hasTable('platform_settings')
+            ? DB::table('platform_settings')
+                ->where('scope', 'platform')
+                ->whereNull('scope_id')
+                ->where('group_name', 'auth')
+                ->where('setting_key', 'captcha_enabled')
+                ->value('setting_value')
+            : null;
+
+        $prevSmsGateway = $this->app->bound(\Sazeh\Core\Sms\SmsGateway::class)
+            ? $this->app->make(\Sazeh\Core\Sms\SmsGateway::class)
+            : null;
+        $capturedMessages = [];
+        $spyGateway = new class($capturedMessages) implements \Sazeh\Core\Sms\SmsGateway {
+            public function __construct(public array &$bag) {}
+            public function send(string $mobile, string $message): void
+            {
+                $this->bag[] = ['mobile' => $mobile, 'message' => $message];
+            }
+        };
+
+        try {
+            config([
+                'sazeh.login.captcha' => false,
+                'sazeh.platform_login.enforce_in_tests' => true,
+                'sazeh.sms.driver' => 'log',
+            ]);
+            if (Schema::hasTable('platform_settings')) {
+                DB::table('platform_settings')->updateOrInsert(
+                    ['scope' => 'platform', 'scope_id' => null, 'group_name' => 'auth', 'setting_key' => 'captcha_enabled'],
+                    ['setting_value' => '0', 'updated_at' => now(), 'created_at' => now()]
+                );
+            }
+
+            $this->app->forgetInstance(\Sazeh\Core\Auth\OtpService::class);
+            $this->app->instance(\Sazeh\Core\Sms\SmsGateway::class, $spyGateway);
+            $this->app->singleton(\Sazeh\Core\Auth\OtpService::class, function ($app) {
+                return new \Sazeh\Core\Auth\OtpService($app->make(\Sazeh\Core\Sms\SmsGateway::class));
+            });
+
+            // ۱. صفحات لاگین مالک، مشتری عمومی و کاربران باید دارای دکمه نمایش رمز و لینک فراموشی رمز عبور باشند
+            $ownerLoginPage = $this->get(route('sazeh.platform.login'));
+            $ownerLoginPage->assertStatus(200);
+            $ownerLoginPage->assertSee('toggleOwnerPassBtn', false);
+            $ownerLoginPage->assertSee(route('sazeh.platform.password.request'), false);
+
+            $custLoginPage = $this->get(route('customer.login'));
+            $custLoginPage->assertStatus(200);
+            $custLoginPage->assertSee('js-eye-toggle', false);
+            $custLoginPage->assertSee(route('auth.password.request'), false);
+
+            $pubForgotPage = $this->get(route('auth.password.request'));
+            $pubForgotPage->assertStatus(200);
+            $pubForgotPage->assertSee('js-eye-toggle', false);
+
+            $ownerForgotPage = $this->get(route('sazeh.platform.password.request'));
+            $ownerForgotPage->assertStatus(200);
+
+            // ۲. درخواست بازیابی مالک از درگاه عمومی /forgot-password باید بدون افشای کد یا دسترسی مالک مسدود شود
+            $pubOwnerRec = $this->post(route('auth.password.mobile.send'), ['mobile' => $ownerMobile]);
+            $pubOwnerRec->assertRedirect();
+            $this->assertFalse(session()->has('dev_recovery_code'));
+            $this->assertFalse(
+                DB::table('core_password_reset_otps')->where('identifier', $ownerMobile)->exists()
+            );
+
+            // ۳. بازیابی رمز عبور کاربر عادی از مسیر /forgot-password باید کد پیامکی ارسال و رمز را تغییر دهد
+            $pubUserRec = $this->post(route('auth.password.mobile.send'), ['mobile' => $regularMobile]);
+            $pubUserRec->assertRedirect(route('auth.password.request', ['channel' => 'mobile']));
+            $userSms = end($capturedMessages);
+            $this->assertIsArray($userSms);
+            preg_match('/(\d{6})/', (string) ($userSms['message'] ?? ''), $um);
+            $userRecCode = $um[1] ?? '';
+            $this->assertSame(6, strlen($userRecCode));
+
+            $userResetRes = $this->post(route('auth.password.mobile.verify'), [
+                'mobile' => $regularMobile,
+                'code' => $userRecCode,
+                'password' => 'NewUser#2026',
+                'password_confirmation' => 'NewUser#2026',
+            ]);
+            $userResetRes->assertRedirect('/login');
+            $userResetRes->assertSessionHasNoErrors();
+            $this->assertTrue(Hash::check('NewUser#2026', (string) DB::table('users')->where('id', $regularId)->value('password')));
+
+            // ۴. بازیابی رمز عبور مالک از درگاه اختصاصی /owner-portal/forgot-password
+            $ownerRecSend = $this->post(route('sazeh.platform.password.send'), ['identifier' => $ownerEmail]);
+            $ownerRecSend->assertRedirect(route('sazeh.platform.password.request'));
+            $ownerRecSend->assertSessionHasNoErrors();
+            $this->assertTrue(session()->has(\App\Modules\Auth\Support\PlatformOwnerAuthService::SESSION_RECOVERY_KEY));
+
+            /** @var \Sazeh\Core\Auth\OtpService $otpSvc */
+            $otpSvc = app(\Sazeh\Core\Auth\OtpService::class);
+            $ownerRecCode = method_exists($otpSvc, 'lastIssuedCode') ? (string) $otpSvc->lastIssuedCode() : '';
+            $this->assertSame(6, strlen($ownerRecCode));
+
+            $wrongOwnerRec = ($ownerRecCode === '000000') ? '111111' : '000000';
+            $badOwnerReset = $this->post(route('sazeh.platform.password.reset'), [
+                'code' => $wrongOwnerRec,
+                'password' => 'NewOwner#2026',
+                'password_confirmation' => 'NewOwner#2026',
+            ]);
+            $badOwnerReset->assertRedirect(route('sazeh.platform.password.request'));
+            $this->assertTrue(Hash::check('OldOwner#2026', (string) DB::table('users')->where('id', $ownerId)->value('password')));
+
+            $goodOwnerReset = $this->post(route('sazeh.platform.password.reset'), [
+                'code' => $ownerRecCode,
+                'password' => 'NewOwner#2026',
+                'password_confirmation' => 'NewOwner#2026',
+            ]);
+            $goodOwnerReset->assertRedirect(route('sazeh.platform.login'));
+            $goodOwnerReset->assertSessionHasNoErrors();
+            $this->assertTrue(Hash::check('NewOwner#2026', (string) DB::table('users')->where('id', $ownerId)->value('password')));
+        } finally {
+            $this->app->forgetInstance(\Sazeh\Core\Auth\OtpService::class);
+            if ($prevSmsGateway !== null) {
+                $this->app->instance(\Sazeh\Core\Sms\SmsGateway::class, $prevSmsGateway);
+            }
+            config([
+                'sazeh.login.captcha' => $prevCaptchaConfig,
+                'sazeh.platform_login.enforce_in_tests' => $prevEnforceTests,
+                'sazeh.sms.driver' => $prevSmsDriver,
+            ]);
+            if (Schema::hasTable('platform_settings')) {
+                if ($prevCaptchaRow === null) {
+                    DB::table('platform_settings')
+                        ->where('scope', 'platform')
+                        ->whereNull('scope_id')
+                        ->where('group_name', 'auth')
+                        ->where('setting_key', 'captcha_enabled')
+                        ->delete();
+                } else {
+                    DB::table('platform_settings')
+                        ->where('scope', 'platform')
+                        ->whereNull('scope_id')
+                        ->where('group_name', 'auth')
+                        ->where('setting_key', 'captcha_enabled')
+                        ->update(['setting_value' => $prevCaptchaRow]);
+                }
+            }
+            if (Schema::hasTable('core_password_reset_otps')) {
+                DB::table('core_password_reset_otps')->whereIn('identifier', [$ownerMobile, $regularMobile, $ownerEmail, $regularEmail])->delete();
+            }
+            if (Schema::hasTable('core_otp_codes')) {
+                DB::table('core_otp_codes')->whereIn('target', [$ownerMobile, $regularMobile])->delete();
             }
             if (Schema::hasTable('core_audit_logs')) {
                 DB::table('core_audit_logs')->whereIn('actor_id', [$ownerId, $regularId])->delete();

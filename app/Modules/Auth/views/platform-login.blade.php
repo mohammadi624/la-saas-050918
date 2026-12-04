@@ -48,13 +48,30 @@
         .alert { padding: 11px 13px; border-radius: 10px; font-size: 13px; margin-bottom: 14px; line-height: 1.7; }
         .alert-err { background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(248, 113, 113, 0.35); color: #fecaca; }
         .alert-ok { background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(52, 211, 153, 0.35); color: #a7f3d0; }
+        .field-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
         label { display: block; font-size: 13px; font-weight: 600; color: #cbd5e1; margin-bottom: 6px; }
+        .field-head label { margin-bottom: 0; }
+        .forgot-link { color: #93c5fd; font-size: 12px; font-weight: 600; text-decoration: none; }
+        .forgot-link:hover { color: #dbeafe; text-decoration: underline; }
+        .input-wrap { position: relative; display: flex; align-items: center; }
         input[type="text"], input[type="password"] {
             width: 100%; padding: 11px 13px; border-radius: 10px; border: 1px solid #334155;
             background: #0f172a; color: #fff; font-family: inherit; font-size: 14px; outline: none;
             transition: border-color .15s;
         }
+        input.has-eye { padding-left: 44px; }
         input:focus { border-color: #60a5fa; }
+        .eye-btn {
+            position: absolute; left: 6px; top: 50%; transform: translateY(-50%);
+            width: 34px; height: 34px; border: 0; border-radius: 8px;
+            background: transparent; color: #94a3b8; cursor: pointer;
+            display: inline-flex; align-items: center; justify-content: center;
+            transition: background .15s, color .15s;
+        }
+        .eye-btn:hover { background: rgba(148, 163, 184, 0.14); color: #f8fafc; }
+        .caps-hint { display: none; margin-top: 6px; font-size: 12px; color: #fbbf24; font-weight: 600; }
+        .caps-hint.is-on { display: block; }
+        .hidden { display: none !important; }
         .field { margin-bottom: 15px; }
         .captcha-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
         .captcha-box { background: #fff; border-radius: 10px; padding: 4px; display: inline-flex; overflow: hidden; }
@@ -112,8 +129,25 @@
                 </div>
 
                 <div class="field">
-                    <label for="password">رمز عبور</label>
-                    <input id="password" name="password" type="password" dir="ltr" required autocomplete="current-password">
+                    <div class="field-head">
+                        <label for="password">رمز عبور</label>
+                        <a href="{{ route('sazeh.platform.password.request') }}" class="forgot-link">فراموشی رمز عبور؟</a>
+                    </div>
+                    <div class="input-wrap">
+                        <input id="password" name="password" type="password" dir="ltr" required autocomplete="current-password" class="has-eye" placeholder="••••••••">
+                        <button
+                            type="button"
+                            id="toggleOwnerPassBtn"
+                            class="eye-btn js-eye-toggle"
+                            data-target="password"
+                            aria-label="نمایش یا مخفی‌کردن رمز عبور"
+                            title="نمایش رمز عبور"
+                        >
+                            <svg class="eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                            <svg class="eye-closed hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
+                        </button>
+                    </div>
+                    <div id="ownerCapsHint" class="caps-hint">کلید Caps Lock روشن است؛ به حروف بزرگ و کوچک دقت کنید.</div>
                 </div>
 
                 @if($captchaEnabled)
@@ -135,6 +169,11 @@
                 <div class="alert alert-ok" style="margin-bottom:14px;">
                     کد تایید ۶ رقمی به <strong dir="ltr">{{ $pending['masked_target'] ?? '***' }}</strong> ارسال شد.
                     <div style="font-size:12px;margin-top:4px;">زمان باقی‌مانده: <strong id="otpExpireTimer">{{ (int) ($remainingSeconds ?? 180) }}</strong> ثانیه</div>
+                    @if(app()->isLocal() && !empty($localDevCode))
+                        <div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(16,185,129,0.18);border:1px dashed rgba(16,185,129,0.55);font-size:13px;">
+                            کد تایید آزمایشی (فقط حالت لوکال): <strong dir="ltr" style="font-family:monospace;font-size:15px;letter-spacing:2px;">{{ $localDevCode }}</strong>
+                        </div>
+                    @endif
                 </div>
 
                 <div class="field">
@@ -178,6 +217,31 @@
                 .catch(function () {});
         }
         (function () {
+            document.querySelectorAll('.js-eye-toggle').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var target = document.getElementById(btn.getAttribute('data-target'));
+                    if (!target) return;
+                    var showing = target.type === 'text';
+                    target.type = showing ? 'password' : 'text';
+                    var openIcon = btn.querySelector('.eye-open');
+                    var closedIcon = btn.querySelector('.eye-closed');
+                    if (openIcon && closedIcon) {
+                        openIcon.classList.toggle('hidden', !showing);
+                        closedIcon.classList.toggle('hidden', showing);
+                    }
+                    btn.setAttribute('title', showing ? 'نمایش رمز عبور' : 'مخفی‌کردن رمز عبور');
+                });
+            });
+
+            var pwdInput = document.getElementById('password');
+            var capsHint = document.getElementById('ownerCapsHint');
+            if (pwdInput && capsHint) {
+                pwdInput.addEventListener('keyup', function (e) {
+                    if (typeof e.getModifierState !== 'function') return;
+                    capsHint.classList.toggle('is-on', e.getModifierState('CapsLock'));
+                });
+            }
+
             var expEl = document.getElementById('otpExpireTimer');
             if (expEl) {
                 var left = parseInt(expEl.textContent || '0', 10);

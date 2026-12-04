@@ -14,6 +14,7 @@ class PlatformOwnerAuthService
 {
     public const SESSION_2FA_KEY = 'sazeh.platform_2fa';
     public const SESSION_PENDING_KEY = 'sazeh.platform_2fa_pending';
+    public const SESSION_RECOVERY_KEY = 'sazeh.platform_owner_recovery_pending';
 
     public static function loginPrefix(): string
     {
@@ -171,6 +172,66 @@ class PlatformOwnerAuthService
     {
         return ! app()->runningUnitTests()
             || (bool) config('sazeh.platform_login.enforce_in_tests', false);
+    }
+
+    public static function shouldExposeLocalDevOtp(Request $request, ?Authenticatable $targetUser): bool
+    {
+        if (self::hasPlatformPanelAccess($targetUser)) {
+            return false;
+        }
+
+        $host = strtolower((string) $request->getHost());
+        $isLocalEnv = app()->environment(['local', 'testing'])
+            || in_array($host, ['localhost', '127.0.0.1', '::1'], true);
+
+        if (! $isLocalEnv && ! config('app.debug')) {
+            return false;
+        }
+
+        if (config('app.debug')) {
+            return true;
+        }
+
+        if (config('sazeh.sms.driver', 'log') === 'log') {
+            return true;
+        }
+
+        if (interface_exists(\Sazeh\Core\Sms\SmsGateway::class)
+            && app()->bound(\Sazeh\Core\Sms\SmsGateway::class)) {
+            $gw = app(\Sazeh\Core\Sms\SmsGateway::class);
+            if ($gw instanceof \App\Modules\Notifications\Services\SmsManager && $gw->isLogFallbackActive()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static function shouldExposeOwnerLocalStep2Code(string $channel = 'mobile'): bool
+    {
+        if (! app()->isLocal()) {
+            return false;
+        }
+
+        if ($channel === 'email') {
+            $mailer = strtolower((string) config('mail.default', 'log'));
+
+            return in_array($mailer, ['log', 'array'], true) || (bool) config('app.debug');
+        }
+
+        if (config('app.debug') || config('sazeh.sms.driver', 'log') === 'log') {
+            return true;
+        }
+
+        if (interface_exists(\Sazeh\Core\Sms\SmsGateway::class)
+            && app()->bound(\Sazeh\Core\Sms\SmsGateway::class)) {
+            $gw = app(\Sazeh\Core\Sms\SmsGateway::class);
+            if ($gw instanceof \App\Modules\Notifications\Services\SmsManager && $gw->isLogFallbackActive()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function clearTwoFactorSession(Request $request): void
