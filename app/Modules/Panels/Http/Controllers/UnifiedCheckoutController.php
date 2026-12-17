@@ -63,12 +63,47 @@ class UnifiedCheckoutController extends Controller
             ->with(($res['ok'] ?? false) ? 'success' : 'error', $res['message']);
     }
 
+    public function showMellatRedirect(Request $request, string $uuid): View
+    {
+        $this->checkout->ensureSchema();
+        $tx = DB::table('core_payable_transactions')->where('uuid', $uuid)->first();
+        abort_if(! $tx, 404);
+
+        $sig = (string) ($request->query('sig') ?? '');
+        $user = $request->user();
+        $userOwnsTx = $user && ! empty($tx->user_id) && (int) $user->getKey() === (int) $tx->user_id;
+        abort_unless($userOwnsTx || $this->checkout->verifySignature($uuid, $sig), 403);
+
+        $refId = trim((string) ($request->query('ref') ?: ($tx->authority ?? '')));
+        abort_if($refId === '', 404);
+
+        return view('panels::workspace.mellat-redirect', [
+            'refId' => $refId,
+            'transaction' => $tx,
+        ]);
+    }
+
     public function callback(Request $request): RedirectResponse
     {
         $this->checkout->ensureSchema();
-        $uuid = trim((string) $request->query('uuid', ''));
-        $sig = trim((string) $request->query('sig', ''));
-        $authority = trim((string) ($request->query('Authority') ?? $request->query('authority') ?? $request->query('trackId') ?? $request->query('token') ?? ''));
+        $uuid = trim((string) ($request->query('uuid') ?? $request->input('uuid') ?? ''));
+        $sig = trim((string) ($request->query('sig') ?? $request->input('sig') ?? ''));
+        $authority = trim((string) (
+            $request->query('Authority')
+            ?? $request->query('authority')
+            ?? $request->query('trackId')
+            ?? $request->query('token')
+            ?? $request->input('Authority')
+            ?? $request->input('authority')
+            ?? $request->input('trackId')
+            ?? $request->input('token')
+            ?? $request->input('Token')
+            ?? $request->input('RefId')
+            ?? $request->input('RefNum')
+            ?? $request->input('id')
+            ?? $request->input('trans_id')
+            ?? ''
+        ));
 
         $tx = $uuid !== ''
             ? DB::table('core_payable_transactions')->where('uuid', $uuid)->first()

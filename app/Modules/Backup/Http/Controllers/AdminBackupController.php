@@ -63,10 +63,15 @@ class AdminBackupController extends Controller
                 ->get(['w.id', 'w.name', 'w.slug', 'w.owner_id', 'u.name as owner_name', 'u.mobile as owner_mobile']);
         }
 
+        $pluginDatabases = is_array($env['dedicated_plugin_dbs'] ?? null)
+            ? $env['dedicated_plugin_dbs']
+            : $this->backup->listDedicatedPluginDatabases();
+
         return view('backup::admin.index', [
             'env' => $env,
             'stored' => $stored,
             'tablesCount' => count($tables),
+            'pluginDatabases' => $pluginDatabases,
             'users' => $users,
             'workspaces' => $workspaces,
         ]);
@@ -79,15 +84,19 @@ class AdminBackupController extends Controller
             'destination' => ['required', 'in:download,archive'],
             'include_files' => ['nullable', 'boolean'],
             'include_code' => ['nullable', 'boolean'],
+            'include_plugin_dbs' => ['nullable', 'boolean'],
         ]);
 
         $includeFiles = $request->boolean('include_files', true);
         $includeCode = $request->boolean('include_code', false);
+        $includePluginDbs = $request->has('include_plugin_dbs_present')
+            ? $request->boolean('include_plugin_dbs')
+            : $request->boolean('include_plugin_dbs', true);
         $saveToArchive = $data['destination'] === 'archive';
         $actorId = (int) ($request->user()?->getKey() ?? 0);
 
         try {
-            $res = $this->backup->createFullBackup($data['format'], $includeFiles, $saveToArchive, $actorId ?: null, $includeCode);
+            $res = $this->backup->createFullBackup($data['format'], $includeFiles, $saveToArchive, $actorId ?: null, $includeCode, $includePluginDbs);
         } catch (\Throwable $e) {
             return back()->withErrors(['backup' => $e->getMessage()]);
         }
@@ -100,9 +109,13 @@ class AdminBackupController extends Controller
         );
 
         if ($saveToArchive) {
+            $pdbCount = (int) ($res['plugin_databases_count'] ?? 0);
+            $pdbNote = $pdbCount > 0
+                ? " + {$pdbCount} دیتابیس اختصاصی پلاگین ({$res['plugin_tables_count']} جدول، " . number_format((int) ($res['plugin_rows_count'] ?? 0)) . ' ردیف)'
+                : '';
             return redirect()
                 ->route('admin.backups.index')
-                ->with('status', "فایل پشتیبان «{$res['filename']}» ({$res['tables_count']} جدول، " . number_format($res['total_rows']) . " ردیف) با موفقیت در سرور/لوکال ذخیره شد.");
+                ->with('status', "فایل پشتیبان «{$res['filename']}» ({$res['tables_count']} جدول هسته، " . number_format($res['total_rows']) . " ردیف{$pdbNote}) با موفقیت در سرور/لوکال ذخیره شد.");
         }
 
         $tmpDir = $res['temp_dir'] ?? null;
@@ -247,8 +260,80 @@ class AdminBackupController extends Controller
 
         $this->writeAudit('backup.restore', $res['safety_backup'], $sourceName, 'بازیابی بکاپ کامل پلتفرم');
 
+        $restoredPlugins = is_array($res['plugin_databases_restored'] ?? null) ? $res['plugin_databases_restored'] : [];
+        $skippedPlugins = is_array($res['plugin_databases_skipped'] ?? null) ? $res['plugin_databases_skipped'] : [];
+        $pluginNote = '';
+        if ($restoredPlugins !== []) {
+            $pluginNote .= ' دیتابیس اختصاصی بازیابی‌شده: ' . implode('، ', $restoredPlugins) . '.';
+        }
+        if ($skippedPlugins !== []) {
+            $pluginNote .= ' دیتابیس‌های متصل‌نشده (ردشده): ' . implode('، ', $skippedPlugins) . '.';
+        }
+
         return redirect()
             ->route('admin.backups.index')
-            ->with('status', "بازیابی از «{$sourceName}» با موفقیت انجام شد. یک نسخه پشتیبان ایمنی قبل از تغییر با نام «{$res['safety_backup']}» ذخیره شد.");
+            ->with('status', "بازیابی از «{$sourceName}» با موفقیت انجام شد.{$pluginNote} یک نسخه پشتیبان ایمنی قبل از تغییر با نام «{$res['safety_backup']}» ذخیره شد.");
+    }
+
+    public function restorePlugin(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'plugin_key' => ['required', 'string', 'regex:/^[a-z][a-z0-9_]{0,63}$/'],
+            'confirm_restore' => ['accepted'],
+            'stored_file' => ['nullable', 'string', 'max:255'],
+            'backup_file' => ['nullable', 'file', 'max:102400'],
+        ], [
+            'plugin_key.required' => 'لطفاً افزونه مقصد را انتخاب کنید.',
+            'plugin_key.regex' => 'کلید افزونه نامعتبر است.',
+            'confirm_restore.accepted' => 'برای بازیابی دیتابیس افزونه باید تیک تایید جایگزینی را بزنید.',
+        ]);
+
+        $actorId = (int) ($request->user()?->getKey() ?? 0);
+        $sourcePath = null;
+        $ext = null;
+        $sourceName = null;
+
+        if ($request->hasFile('backup_file')) {
+            $uploaded = $request->file('backup_file');
+            $ext = strtolower((string) $uploaded->getClientOriginalExtension());
+            $sourcePath = $uploaded->getRealPath();
+            $sourceName = $uploaded->getClientOriginalName();
+        } elseif (!empty($data['stored_file'])) {
+            $resolved = $this->backup->resolveStoredBackupPath($data['stored_file']);
+            if (!$resolved) {
+                return back()->withErrors(['restore_plugin' => 'فایل بکاپ انتخاب‌شده در آرشیو یافت نشد.']);
+            }
+            $sourcePath = $resolved;
+            $ext = strtolower(pathinfo($resolved, PATHINFO_EXTENSION));
+            $sourceName = basename($resolved);
+        }
+
+        if (!$sourcePath || !$ext) {
+            return back()->withErrors(['restore_plugin' => 'لطفاً یک فایل بکاپ (.zip, .sql, .json) آپلود یا از آرشیو انتخاب کنید.']);
+        }
+
+        $pluginKey = strtolower(trim((string) $data['plugin_key']));
+
+        try {
+            $res = $this->backup->restorePluginDatabase($pluginKey, $sourcePath, $ext, true, $actorId ?: null);
+        } catch (\Throwable $e) {
+            return back()->withErrors(['restore_plugin' => 'خطا در بازیابی دیتابیس افزونه: ' . $e->getMessage()]);
+        }
+
+        $safetyName = (string) ($res['safety_backup'] ?? '');
+        $this->writeAudit(
+            'backup.restore_plugin',
+            $safetyName !== '' ? $safetyName : $pluginKey,
+            $sourceName,
+            "بازیابی مستقل دیتابیس اختصاصی افزونه {$pluginKey}"
+        );
+
+        $safetyNote = $safetyName !== ''
+            ? " نسخه پشتیبان ایمنی قبل از تغییر با نام «{$safetyName}» ذخیره شد."
+            : '';
+
+        return redirect()
+            ->route('admin.backups.index')
+            ->with('status', "دیتابیس اختصاصی افزونه «{$pluginKey}» ({$res['connection']}) از «{$sourceName}» بدون تغییر دیتابیس هسته با موفقیت بازیابی شد.{$safetyNote}");
     }
 }

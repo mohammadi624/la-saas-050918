@@ -150,7 +150,7 @@ class MediaService
         $defaults = [
             'media_default_quota_mb' => 250,
             'media_max_file_size_mb' => 10,
-            'media_allowed_extensions' => 'jpg,jpeg,png,webp,gif,svg,pdf,docx,xlsx,zip',
+            'media_allowed_extensions' => 'jpg,jpeg,png,webp,gif,pdf,docx,xlsx,zip',
             'media_image_max_width' => 1920,
             'media_generate_thumbnails' => true,
             'queue_enabled_for_media' => true,
@@ -386,6 +386,14 @@ class MediaService
             throw new \RuntimeException('فرمت فایل مجاز نیست. فرمت‌های مجاز: ' . implode(', ', $allowed));
         }
 
+        if ($ext === 'svg') {
+            $rawSvg = (string) @file_get_contents($file->getRealPath());
+            $sanitizedSvg = $this->sanitizeSvgContent($rawSvg);
+            if ($sanitizedSvg === null) {
+                throw new \RuntimeException('فایل SVG معتبر نیست یا شامل کدهای غیرمجاز (Script/Event) است.');
+            }
+        }
+
         $sizeBytes = max(0, (int) $file->getSize());
         $maxFileBytes = max(1, (int) $cfg['media_max_file_size_mb']) * 1024 * 1024;
         if ($sizeBytes > $maxFileBytes) {
@@ -403,7 +411,20 @@ class MediaService
         $subDir = 'sazeh-media/' . $scopeDir . '/' . date('Y-m');
         $disk = 'public';
         $safeName = Str::random(24) . '.' . $ext;
-        $storedPath = $file->storeAs($subDir, $safeName, $disk);
+        if ($ext === 'svg') {
+            $sanitizedSvg = $this->sanitizeSvgContent((string) @file_get_contents($file->getRealPath()));
+            if ($sanitizedSvg === null) {
+                throw new \RuntimeException('فایل SVG معتبر نیست یا شامل کدهای غیرمجاز است.');
+            }
+            $storedPath = $subDir . '/' . $safeName;
+            $savedOk = Storage::disk($disk)->put($storedPath, $sanitizedSvg);
+            if (! $savedOk) {
+                $storedPath = false;
+            }
+            $sizeBytes = strlen($sanitizedSvg);
+        } else {
+            $storedPath = $file->storeAs($subDir, $safeName, $disk);
+        }
 
         if (!$storedPath) {
             throw new \RuntimeException('ذخیره‌سازی فایل روی دیسک با خطا مواجه شد.');
@@ -707,6 +728,28 @@ class MediaService
         $count = (int) DB::table('failed_jobs')->count();
         Artisan::call('queue:flush');
         return $count;
+    }
+
+    private function sanitizeSvgContent(string $raw): ?string
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '' || ! str_contains(strtolower($trimmed), '<svg')) {
+            return null;
+        }
+        // Reject dangerous active content / external entities
+        if (preg_match('/<!ENTITY|<!DOCTYPE/i', $trimmed)) {
+            return null;
+        }
+        $clean = preg_replace('#<\s*(script|foreignObject|iframe|object|embed|applet|meta|link|base)\b[^>]*>.*?</\s*\1\s*>#is', '', $trimmed) ?? $trimmed;
+        $clean = preg_replace('#<\s*(script|foreignObject|iframe|object|embed|applet|meta|link|base)\b[^>]*>#is', '', $clean) ?? $clean;
+        $clean = preg_replace('/\s+on[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $clean) ?? $clean;
+        $clean = preg_replace('/\b(?:href|xlink:href|src)\s*=\s*(?:"\s*(?:javascript:|data:\s*text\/html|vbscript:)[^"]*"|\'\s*(?:javascript:|data:\s*text\/html|vbscript:)[^\']*\'|(?:javascript:|data:\s*text\/html|vbscript:)[^\s>]*)/i', '', $clean) ?? $clean;
+
+        if (! str_contains(strtolower($clean), '<svg')) {
+            return null;
+        }
+
+        return $clean;
     }
 
     public function formatBytes(int $bytes): string

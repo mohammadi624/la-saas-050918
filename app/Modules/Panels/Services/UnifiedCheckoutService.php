@@ -4,6 +4,7 @@ namespace App\Modules\Panels\Services;
 
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Sazeh\Core\Audit\AuditLogger;
@@ -113,7 +114,7 @@ final class UnifiedCheckoutService
         $description = mb_substr($payable->description(), 0, 250);
         $referralCode = $payable->referralCode() ? strtoupper(trim((string) $payable->referralCode())) : null;
 
-        $promoCodeInput = trim((string) ($options['promo_code'] ?? ''));
+        $promoCodeInput = trim((string) ($options['promo_code'] ?? ($options['coupon_code'] ?? '')));
         $useWallet = (bool) ($options['use_wallet'] ?? false);
         $gatewayDriver = $options['gateway_driver'] ?? null;
         $customerMeta = is_array($options['customer_meta'] ?? null) ? $options['customer_meta'] : [];
@@ -149,7 +150,7 @@ final class UnifiedCheckoutService
 
         $gatewayAmount = max(0, $afterDiscount - $walletUsed);
         $uuid = 'PAY-' . strtoupper(Str::random(12));
-        $gateway = $this->gateways->resolve($gatewayDriver);
+        $gateway = $this->gateways->resolveForPayable($payable, is_string($gatewayDriver) ? $gatewayDriver : null);
         $driverName = $gatewayAmount === 0 ? ($walletUsed > 0 ? 'wallet' : 'free') : $gateway->driver();
         $now = now();
 
@@ -212,11 +213,28 @@ final class UnifiedCheckoutService
         }
 
         $callback = $this->buildSignedCallbackUrl($uuid);
+        $sig = $this->signUuid($uuid);
+        $sandboxRedirectUrl = Route::has('panels.unified.sandbox')
+            ? route('panels.unified.sandbox', ['uuid' => $uuid, 'sig' => $sig])
+            : null;
+        $mellatRedirectUrl = Route::has('panels.unified.mellat-redirect')
+            ? route('panels.unified.mellat-redirect', ['uuid' => $uuid, 'sig' => $sig])
+            : null;
+
         $init = $gateway->initiate(
             $gatewayAmount,
             $callback,
             $description,
-            array_merge($customerMeta, ['payable_uuid' => $uuid])
+            array_merge($customerMeta, array_filter([
+                'payable_uuid' => $uuid,
+                'payable_sig' => $sig,
+                'payable_type' => $payableType,
+                'payable_id' => $payableId,
+                'transaction_id' => $txId,
+                'order_id' => $txId,
+                'sandbox_redirect_url' => $sandboxRedirectUrl,
+                'mellat_redirect_url' => $mellatRedirectUrl,
+            ], static fn ($v) => $v !== null && $v !== ''))
         );
 
         if (! ($init['ok'] ?? false) || empty($init['redirect_url'])) {
@@ -240,7 +258,7 @@ final class UnifiedCheckoutService
         }
 
         $redirectUrl = $gateway->driver() === 'sandbox'
-            ? route('panels.unified.sandbox', ['uuid' => $uuid, 'sig' => $this->signUuid($uuid)])
+            ? ($sandboxRedirectUrl ?: (string) $init['redirect_url'])
             : (string) $init['redirect_url'];
 
         DB::table('core_payable_transactions')->where('id', $txId)->update([
@@ -284,9 +302,11 @@ final class UnifiedCheckoutService
             ];
         }
 
-        $gateway = $this->gateways->resolve($tx->gateway);
-        $verify = $gateway->verify((string) ($tx->authority ?? ''), (int) $tx->gateway_amount_minor, $payload);
         $payable = $explicitPayable ?? $this->resolvePayable((string) $tx->payable_type, (string) $tx->payable_id);
+        $gateway = $payable
+            ? $this->gateways->resolveForPayable($payable, $tx->gateway)
+            : $this->gateways->resolve($tx->gateway);
+        $verify = $gateway->verify((string) ($tx->authority ?? ''), (int) $tx->gateway_amount_minor, $payload);
 
         if (! ($verify['ok'] ?? false)) {
             $failMsg = (string) ($verify['message'] ?? 'پرداخت ناموفق بود یا توسط کاربر لغو شد.');
@@ -479,6 +499,10 @@ final class UnifiedCheckoutService
                             (string) $tx->payable_type,
                             true
                         );
+                    }
+                    $holdDays = max(0, (int) $this->settings->get('wallet_referral', 'referral_hold_days', 0));
+                    if ($holdDays <= 0 && method_exists($walletService, 'releasePendingByReference')) {
+                        $walletService->releasePendingByReference((string) $tx->uuid);
                     }
                 }
             } catch (\Throwable) {

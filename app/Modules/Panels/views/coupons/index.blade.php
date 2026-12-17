@@ -175,7 +175,7 @@
                                     @csrf
                                     <button type="submit" class="cp-btn cp-btn-ok">{{ $c->is_active ? 'غیرفعال کن' : 'فعال کن' }}</button>
                                 </form>
-                                <form method="POST" action="{{ route('admin.coupons.destroy', $c->id) }}" onsubmit="return confirm('آیا از حذف این کد تخفیف مطمئن هستید؟')">
+                                <form method="POST" action="{{ route('admin.coupons.destroy', $c->id) }}" data-confirm="آیا از حذف این کد تخفیف مطمئن هستید؟">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="cp-btn cp-btn-no">حذف</button>

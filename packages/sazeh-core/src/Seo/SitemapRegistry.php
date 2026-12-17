@@ -54,14 +54,20 @@ final class SitemapRegistry
         $push(url('/'), now()->toAtomString(), 'daily', '1.0');
 
         // ۲) صفحات عمومی هسته و قوانین/تماس
-        if (Route::has('sazeh.terms')) {
-            $push(route('sazeh.terms'), null, 'monthly', '0.4');
+        foreach (['auth.terms', 'sazeh.terms'] as $termsRoute) {
+            if (Route::has($termsRoute)) {
+                $push(route($termsRoute), null, 'monthly', '0.4');
+                break;
+            }
         }
         if (Route::has('contact.public.platform')) {
             $push(route('contact.public.platform'), null, 'monthly', '0.6');
         }
-        if (Route::has('panels.storefront')) {
-            $push(route('panels.storefront'), null, 'weekly', '0.8');
+        foreach (['panels.subscribe.index', 'panels.storefront', 'sazeh.panels.subscribe'] as $storeRoute) {
+            if (Route::has($storeRoute)) {
+                $push(route($storeRoute), null, 'weekly', '0.8');
+                break;
+            }
         }
 
         // صفحات تماس عمومی فضاهای کاری فعال در حالت چندمستاجری

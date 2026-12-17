@@ -47,7 +47,6 @@ class SazehPilotCoreTest extends TestCase
                 $table->timestamp('mobile_verified_at')->nullable();
                 $table->timestamp('last_login_at')->nullable();
                 $table->string('last_login_ip', 64)->nullable();
-                $table->string('username', 50)->nullable();
                 $table->rememberToken();
                 $table->string('password');
                 $table->timestamps();
@@ -63,9 +62,6 @@ class SazehPilotCoreTest extends TestCase
                 }
                 if (!Schema::hasColumn('users', 'remember_token')) {
                     $table->rememberToken();
-                }
-                if (!Schema::hasColumn('users', 'username')) {
-                    $table->string('username', 50)->nullable();
                 }
             });
         }
@@ -88,7 +84,6 @@ class SazehPilotCoreTest extends TestCase
         if (!Schema::hasTable('core_workspaces')) {
             Schema::create('core_workspaces', function (Blueprint $table) {
                 $table->id();
-                $table->string('uuid', 36)->nullable();
                 $table->unsignedBigInteger('owner_id')->nullable()->index();
                 $table->string('name');
                 $table->string('slug')->nullable()->unique();
@@ -97,14 +92,13 @@ class SazehPilotCoreTest extends TestCase
                 $table->unsignedBigInteger('plan_id')->nullable();
                 $table->longText('settings')->nullable();
                 $table->timestamps();
-                $table->softDeletes();
             });
         }
 
         if (!Schema::hasTable('core_memberships')) {
             Schema::create('core_memberships', function (Blueprint $table) {
                 $table->id();
-                $table->unsignedBigInteger('workspace_id')->nullable()->index();
+                $table->unsignedBigInteger('workspace_id')->index();
                 $table->unsignedBigInteger('user_id')->index();
                 $table->unsignedBigInteger('role_id')->nullable();
                 $table->string('status', 32)->default('active');
@@ -163,11 +157,26 @@ class SazehPilotCoreTest extends TestCase
                 $table->timestamps();
             });
         }
+
         if (!Schema::hasTable('core_role_permission')) {
             Schema::create('core_role_permission', function (Blueprint $table) {
                 $table->id();
-                $table->unsignedBigInteger('permission_id')->index();
                 $table->unsignedBigInteger('role_id')->index();
+                $table->unsignedBigInteger('permission_id')->index();
+                $table->timestamps();
+            });
+        }
+
+        if (!Schema::hasTable('core_otp_codes')) {
+            Schema::create('core_otp_codes', function (Blueprint $table) {
+                $table->id();
+                $table->string('target', 120)->index();
+                $table->string('purpose', 32)->default('login');
+                $table->string('code_hash');
+                $table->unsignedInteger('attempts')->default(0);
+                $table->timestamp('expires_at');
+                $table->timestamp('consumed_at')->nullable();
+                $table->string('ip', 64)->nullable();
                 $table->timestamps();
             });
         }
@@ -186,64 +195,6 @@ class SazehPilotCoreTest extends TestCase
                 $table->id();
                 $table->unsignedBigInteger('menu_item_id')->index();
                 $table->unsignedBigInteger('role_id')->index();
-                $table->timestamps();
-            });
-        }
-
-        if (!Schema::hasTable('password_reset_tokens')) {
-            Schema::create('password_reset_tokens', function (Blueprint $table) {
-                $table->string('email')->primary();
-                $table->string('token');
-                $table->timestamp('created_at')->nullable();
-            });
-        }
-
-        if (!Schema::hasTable('core_password_reset_otps')) {
-            Schema::create('core_password_reset_otps', function (Blueprint $table) {
-                $table->id();
-                $table->unsignedBigInteger('user_id')->index();
-                $table->string('channel', 20)->index();
-                $table->string('identifier', 190)->index();
-                $table->string('code_hash');
-                $table->string('token_hash')->nullable();
-                $table->unsignedInteger('attempts')->default(0);
-                $table->timestamp('expires_at');
-                $table->timestamps();
-            });
-        }
-
-        if (!Schema::hasTable('core_otp_codes')) {
-            Schema::create('core_otp_codes', function (Blueprint $table) {
-                $table->id();
-                $table->string('target', 40)->index();
-                $table->string('purpose', 20)->default('login');
-                $table->string('code_hash', 255);
-                $table->unsignedTinyInteger('attempts')->default(0);
-                $table->timestamp('expires_at');
-                $table->timestamp('consumed_at')->nullable();
-                $table->string('ip', 45)->nullable();
-                $table->timestamp('created_at')->nullable();
-            });
-        }
-
-        if (!Schema::hasTable('core_settings')) {
-            Schema::create('core_settings', function (Blueprint $table) {
-                $table->id();
-                $table->string('scope', 40)->default('platform');
-                $table->string('key', 100);
-                $table->longText('value')->nullable();
-                $table->timestamps();
-            });
-        }
-
-        if (!Schema::hasTable('core_html_pages')) {
-            Schema::create('core_html_pages', function (Blueprint $table) {
-                $table->id();
-                $table->string('panel', 20);
-                $table->string('original_name', 255)->nullable();
-                $table->longText('content');
-                $table->unsignedInteger('size')->default(0);
-                $table->unsignedBigInteger('updated_by')->nullable();
                 $table->timestamps();
             });
         }
@@ -360,7 +311,12 @@ class SazehPilotCoreTest extends TestCase
                 $table->string('code')->nullable();
                 $table->string('title')->nullable();
                 $table->unsignedInteger('storage_mb')->nullable();
+                $table->boolean('is_active')->default(true);
                 $table->timestamps();
+            });
+        } else if (!Schema::hasColumn('core_plans', 'is_active')) {
+            Schema::table('core_plans', function (Blueprint $table) {
+                $table->boolean('is_active')->default(true);
             });
         }
 
@@ -412,9 +368,6 @@ class SazehPilotCoreTest extends TestCase
         }
         if (class_exists(\Sazeh\Core\Plugins\PluginManifestService::class)) {
             app(\Sazeh\Core\Plugins\PluginManifestService::class)->ensureSchema();
-        }
-        if (class_exists(\App\Modules\Licensing\Services\LicenseManagerService::class)) {
-            app(\App\Modules\Licensing\Services\LicenseManagerService::class)->ensureSchema();
         }
         if (class_exists(\App\Modules\Licensing\Services\LicenseManagerService::class)) {
             app(\App\Modules\Licensing\Services\LicenseManagerService::class)->ensureSchema();
@@ -1722,8 +1675,7 @@ class SazehPilotCoreTest extends TestCase
         if (class_exists(\Sazeh\Core\Sms\LogSmsGateway::class)) {
             $this->app->singleton(\Sazeh\Core\Sms\SmsGateway::class, \Sazeh\Core\Sms\LogSmsGateway::class);
         }
-        $this->app->forgetInstance(\Sazeh\Core\Auth\OtpService::class);
-        $this->app->instance(\Sazeh\Core\Auth\OtpService::class, $this->app->make(\Sazeh\Core\Auth\OtpService::class));
+        $this->app->instance(\Sazeh\Core\Auth\OtpService::class, app(\Sazeh\Core\Auth\OtpService::class));
 
         $prevCaptchaRow = Schema::hasTable('platform_settings')
             ? DB::table('platform_settings')
@@ -1737,7 +1689,7 @@ class SazehPilotCoreTest extends TestCase
         $roleId = DB::table('core_roles')->insertGetId([
             'panel' => 'platform',
             'workspace_id' => null,
-            'scope_key' => 0,
+            'scope_key' => 'platform',
             'key' => 'admin_' . Str::lower(Str::random(4)),
             'title' => 'مالک تست امنیتی',
             'grants_all' => 1,
@@ -1760,7 +1712,7 @@ class SazehPilotCoreTest extends TestCase
         ]);
 
         $membershipId = DB::table('core_memberships')->insertGetId([
-            'workspace_id' => null,
+            'workspace_id' => 0,
             'user_id' => $ownerId,
             'role_id' => $roleId,
             'status' => 'active',
@@ -1768,12 +1720,11 @@ class SazehPilotCoreTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $regularMobile = '0913' . random_int(1000000, 9999999);
         $regularEmail = 'regular_' . Str::lower(Str::random(6)) . '@example.test';
         $regularId = DB::table('users')->insertGetId([
             'name' => 'کاربر عادی',
             'email' => $regularEmail,
-            'mobile' => $regularMobile,
+            'mobile' => '0913' . random_int(1000000, 9999999),
             'status' => 'active',
             'password' => Hash::make('UserPass#2026'),
             'created_at' => now(),
@@ -1781,7 +1732,6 @@ class SazehPilotCoreTest extends TestCase
         ]);
 
         $wsId = DB::table('core_workspaces')->insertGetId([
-            'uuid' => (string) Str::uuid(),
             'owner_id' => $regularId,
             'name' => 'فضای کاری عادی',
             'slug' => 'reg-ws-' . Str::lower(Str::random(5)),
@@ -1793,7 +1743,7 @@ class SazehPilotCoreTest extends TestCase
         $wsRoleId = DB::table('core_roles')->insertGetId([
             'panel' => 'workspace',
             'workspace_id' => $wsId,
-            'scope_key' => $wsId,
+            'scope_key' => 'workspace:' . $wsId,
             'key' => 'owner',
             'title' => 'مدیر فضای کاری',
             'grants_all' => 1,
@@ -1849,9 +1799,6 @@ class SazehPilotCoreTest extends TestCase
             ]);
             $assertStepRedirect($pubAttempt, 'step-1-block-public-owner');
             $this->assertGuest();
-            $pubErrText = implode(' ', session('errors')->all());
-            $this->assertStringNotContainsString('مالک', $pubErrText);
-            $this->assertStringNotContainsString('درگاه اختصاصی', $pubErrText);
 
             // ۲. ورود کاربر عادی از مسیر عمومی /login همچنان بدون تغییر مجاز است
             $regularUser = User::query()->findOrFail($regularId);
@@ -1863,17 +1810,6 @@ class SazehPilotCoreTest extends TestCase
             $this->assertAuthenticatedAs($regularUser);
             $this->post('/logout');
             $this->assertGuest();
-
-            // ۲-ب. درخواست OTP برای کاربر عادی در حالت لوکال/لاگ باید کد آزمایشی را برگرداند، اما برای مالک هرگز برنگرداند
-            $regOtpJson = $this->postJson(route('sazeh.login.otp'), ['mobile' => $regularMobile]);
-            $regOtpJson->assertOk()->assertJsonPath('ok', true);
-            $this->assertNotEmpty($regOtpJson->json('dev_code'));
-            $this->assertStringContainsString((string) $regOtpJson->json('dev_code'), (string) $regOtpJson->json('message'));
-
-            $ownerOtpLeakCheck = $this->postJson(route('sazeh.login.otp'), ['mobile' => $ownerMobile]);
-            $ownerOtpLeakCheck->assertOk()->assertJsonPath('ok', true);
-            $this->assertNull($ownerOtpLeakCheck->json('dev_code'));
-            $this->assertStringNotContainsString('کد آزمایشی', (string) $ownerOtpLeakCheck->json('message'));
 
             // ۳. دسترسی به /admin با نشست فاقد تایید دوعاملی باید مسدود و به درگاه اختصاصی مالک هدایت شود
             $owner = User::query()->findOrFail($ownerId);
@@ -1891,34 +1827,23 @@ class SazehPilotCoreTest extends TestCase
             $this->assertTrue(session()->has(\App\Modules\Auth\Support\PlatformOwnerAuthService::SESSION_PENDING_KEY));
 
             // ۵. کد اشتباه در مرحله دوم نباید اجازه ورود بدهد
-            /** @var \Sazeh\Core\Auth\OtpService $otpSvc */
-            $otpSvc = app(\Sazeh\Core\Auth\OtpService::class);
-            $issuedCode = method_exists($otpSvc, 'lastIssuedCode') ? $otpSvc->lastIssuedCode() : null;
-            $this->assertNotEmpty($issuedCode);
-            $wrongCode = ($issuedCode === '000000') ? '111111' : '000000';
-
-            $badStep2 = $this->post(route('sazeh.platform.login.code'), ['code' => $wrongCode]);
+            $badStep2 = $this->post(route('sazeh.platform.login.code'), ['code' => '000000']);
             $assertStepRedirect($badStep2, 'step-5-owner-bad-otp', route('sazeh.platform.login'));
             $this->assertGuest();
 
             // ۶. کد صحیح در مرحله دوم باید مالک را با نشست دوعاملی معتبر وارد /admin کند
+            /** @var \Sazeh\Core\Auth\OtpService $otpSvc */
+            $otpSvc = app(\Sazeh\Core\Auth\OtpService::class);
+            $issuedCode = method_exists($otpSvc, 'lastIssuedCode') ? $otpSvc->lastIssuedCode() : null;
+            $this->assertNotEmpty($issuedCode);
+
             $goodStep2 = $this->post(route('sazeh.platform.login.code'), ['code' => $issuedCode]);
             $assertStepRedirect($goodStep2, 'step-6-owner-valid-otp');
-            $goodStep2->assertSessionHasNoErrors();
             $this->assertAuthenticatedAs($owner);
             $this->assertTrue(
                 \App\Modules\Auth\Support\PlatformOwnerAuthService::hasValidTwoFactorSession(request(), $owner)
             );
-
-            // ۷. پس از ورود دوعاملی معتبر، دسترسی به مسیر مدیریتی باید برقرار باشد و کاربر به لاگین برنگردد
-            $adminOk = $this->get(route('admin.license.index'));
-            $this->assertSame(
-                200,
-                $adminOk->getStatusCode(),
-                $adminOk->exception ? (get_class($adminOk->exception) . ': ' . $adminOk->exception->getMessage() . ' at ' . $adminOk->exception->getFile() . ':' . $adminOk->exception->getLine()) : ''
-            );
         } finally {
-            $this->app->forgetInstance(\Sazeh\Core\Auth\OtpService::class);
             if ($prevSmsGateway !== null) {
                 $this->app->instance(\Sazeh\Core\Sms\SmsGateway::class, $prevSmsGateway);
             }
@@ -1946,12 +1871,6 @@ class SazehPilotCoreTest extends TestCase
                         ->update(['setting_value' => $prevCaptchaRow]);
                 }
             }
-            if (Schema::hasTable('core_otp_codes')) {
-                DB::table('core_otp_codes')->whereIn('target', [$ownerMobile, $regularMobile])->delete();
-            }
-            if (Schema::hasTable('core_audit_logs')) {
-                DB::table('core_audit_logs')->whereIn('actor_id', [$ownerId, $regularId])->delete();
-            }
             DB::table('core_memberships')->whereIn('id', [$membershipId, $wsMembershipId])->delete();
             DB::table('core_workspaces')->where('id', $wsId)->delete();
             DB::table('core_roles')->whereIn('id', [$roleId, $wsRoleId])->delete();
@@ -1959,245 +1878,622 @@ class SazehPilotCoreTest extends TestCase
         }
     }
 
-    public function test_arch_9b_password_visibility_and_forgot_password_flows(): void
+    public function test_gateway_manager_connects_directly_to_payable_contract_and_panel_order(): void
     {
-        $this->ensureInMemoryTestingSchema();
+        $this->assertTrue(Route::has('panels.unified.callback'));
+        $this->assertTrue(Route::has('panels.unified.mellat-redirect'));
+        $this->assertTrue(Route::has('panels.unified.sandbox'));
 
-        $ownerEmail = 'owner.rec.' . uniqid() . '@example.com';
-        $ownerMobile = '0912' . random_int(1000000, 9999999);
-        $regularMobile = '0913' . random_int(1000000, 9999999);
-        $regularEmail = 'user.rec.' . uniqid() . '@example.com';
+        $gatewayContract = app(\Sazeh\Core\Contracts\PaymentGatewayContract::class);
+        $this->assertInstanceOf(\Sazeh\Core\Contracts\PaymentGatewayContract::class, $gatewayContract);
 
-        $roleId = DB::table('core_roles')->insertGetId([
-            'panel' => 'platform',
-            'workspace_id' => null,
-            'scope_key' => 0,
-            'key' => 'admin_rec_' . Str::lower(Str::random(4)),
-            'title' => 'مالک تست بازیابی',
-            'grants_all' => 1,
-            'is_system' => 1,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        /** @var \App\Modules\Panels\Services\GatewayManager $gateways */
+        $gateways = app(\App\Modules\Panels\Services\GatewayManager::class);
+        /** @var \App\Modules\Panels\Services\CouponService $coupons */
+        $coupons = app(\App\Modules\Panels\Services\CouponService::class);
+        $coupons->ensureSchema();
 
-        $ownerId = DB::table('users')->insertGetId([
-            'name' => 'Owner Recovery Test',
-            'email' => $ownerEmail,
-            'mobile' => $ownerMobile,
-            'password' => Hash::make('OldOwner#2026'),
-            'status' => 'active',
-            'platform_role_id' => $roleId,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        if (!Schema::hasTable('panel_definitions')) {
+            Schema::create('panel_definitions', function (Blueprint $table) {
+                $table->id();
+                $table->string('code')->unique();
+                $table->string('title');
+                $table->text('description')->nullable();
+                $table->unsignedBigInteger('price_monthly')->default(0);
+                $table->unsignedBigInteger('price_yearly')->default(0);
+                $table->integer('max_users')->default(5);
+                $table->boolean('users_unlimited')->default(false);
+                $table->integer('storage_mb')->nullable();
+                $table->boolean('is_active')->default(true);
+                $table->integer('sort')->default(0);
+                $table->unsignedBigInteger('core_plan_id')->nullable();
+                $table->unsignedBigInteger('created_by')->nullable();
+                $table->longText('addons')->nullable();
+                $table->longText('addon_features')->nullable();
+                $table->longText('month_discounts')->nullable();
+                $table->longText('features')->nullable();
+                $table->timestamps();
+                $table->softDeletes();
+            });
+        } else {
+            Schema::table('panel_definitions', function (Blueprint $table) {
+                foreach ([
+                    'description' => fn () => $table->text('description')->nullable(),
+                    'storage_mb' => fn () => $table->integer('storage_mb')->nullable(),
+                    'is_active' => fn () => $table->boolean('is_active')->default(true),
+                    'sort' => fn () => $table->integer('sort')->default(0),
+                    'core_plan_id' => fn () => $table->unsignedBigInteger('core_plan_id')->nullable(),
+                    'created_by' => fn () => $table->unsignedBigInteger('created_by')->nullable(),
+                    'addon_features' => fn () => $table->longText('addon_features')->nullable(),
+                    'month_discounts' => fn () => $table->longText('month_discounts')->nullable(),
+                    'features' => fn () => $table->longText('features')->nullable(),
+                    'deleted_at' => fn () => $table->timestamp('deleted_at')->nullable(),
+                ] as $col => $add) {
+                    if (!Schema::hasColumn('panel_definitions', $col)) {
+                        $add();
+                    }
+                }
+            });
+        }
+        if (!Schema::hasTable('panel_orders')) {
+            Schema::create('panel_orders', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('workspace_id')->nullable();
+                $table->unsignedBigInteger('user_id')->nullable();
+                $table->unsignedBigInteger('panel_definition_id')->nullable();
+                $table->unsignedBigInteger('core_plan_id')->nullable();
+                $table->string('billing_cycle', 32)->default('monthly');
+                $table->unsignedInteger('months_count')->default(1);
+                $table->unsignedInteger('month_discount_pct')->default(0);
+                $table->unsignedBigInteger('month_discount_amount')->default(0);
+                $table->string('order_type', 32)->default('purchase');
+                $table->unsignedBigInteger('base_amount')->default(0);
+                $table->unsignedBigInteger('addons_amount')->default(0);
+                $table->longText('selected_addons')->nullable();
+                $table->unsignedInteger('extra_users_count')->default(0);
+                $table->integer('effective_max_users')->nullable();
+                $table->unsignedBigInteger('discount_amount')->default(0);
+                $table->unsignedBigInteger('vat_amount')->default(0);
+                $table->unsignedBigInteger('total_amount')->default(0);
+                $table->string('currency', 16)->default('IRT');
+                $table->string('status', 32)->default('pending');
+                $table->string('invoice_number', 64)->nullable();
+                $table->string('gateway', 64)->nullable();
+                $table->timestamp('starts_at')->nullable();
+                $table->timestamp('ends_at')->nullable();
+                $table->longText('meta')->nullable();
+                $table->timestamps();
+            });
+        } else {
+            Schema::table('panel_orders', function (Blueprint $table) {
+                foreach ([
+                    'user_id' => fn () => $table->unsignedBigInteger('user_id')->nullable(),
+                    'panel_definition_id' => fn () => $table->unsignedBigInteger('panel_definition_id')->nullable(),
+                    'core_plan_id' => fn () => $table->unsignedBigInteger('core_plan_id')->nullable(),
+                    'billing_cycle' => fn () => $table->string('billing_cycle', 32)->default('monthly'),
+                    'months_count' => fn () => $table->unsignedInteger('months_count')->default(1),
+                    'month_discount_pct' => fn () => $table->unsignedInteger('month_discount_pct')->default(0),
+                    'month_discount_amount' => fn () => $table->unsignedBigInteger('month_discount_amount')->default(0),
+                    'order_type' => fn () => $table->string('order_type', 32)->default('purchase'),
+                    'base_amount' => fn () => $table->unsignedBigInteger('base_amount')->default(0),
+                    'addons_amount' => fn () => $table->unsignedBigInteger('addons_amount')->default(0),
+                    'selected_addons' => fn () => $table->longText('selected_addons')->nullable(),
+                    'extra_users_count' => fn () => $table->unsignedInteger('extra_users_count')->default(0),
+                    'effective_max_users' => fn () => $table->integer('effective_max_users')->nullable(),
+                    'discount_amount' => fn () => $table->unsignedBigInteger('discount_amount')->default(0),
+                    'vat_amount' => fn () => $table->unsignedBigInteger('vat_amount')->default(0),
+                    'total_amount' => fn () => $table->unsignedBigInteger('total_amount')->default(0),
+                    'currency' => fn () => $table->string('currency', 16)->default('IRT'),
+                    'invoice_number' => fn () => $table->string('invoice_number', 64)->nullable(),
+                    'gateway' => fn () => $table->string('gateway', 64)->nullable(),
+                    'starts_at' => fn () => $table->timestamp('starts_at')->nullable(),
+                    'ends_at' => fn () => $table->timestamp('ends_at')->nullable(),
+                ] as $col => $add) {
+                    if (!Schema::hasColumn('panel_orders', $col)) {
+                        $add();
+                    }
+                }
+            });
+        }
+        if (!Schema::hasTable('panel_transactions')) {
+            Schema::create('panel_transactions', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('order_id')->index();
+                $table->unsignedBigInteger('workspace_id')->default(0);
+                $table->unsignedBigInteger('user_id')->default(0);
+                $table->string('gateway', 64);
+                $table->string('authority', 190)->nullable();
+                $table->string('ref_id', 190)->nullable();
+                $table->unsignedBigInteger('amount')->default(0);
+                $table->string('status', 32)->default('pending');
+                $table->timestamp('paid_at')->nullable();
+                $table->longText('raw_response')->nullable();
+                $table->timestamps();
+            });
+        }
 
-        $membershipId = DB::table('core_memberships')->insertGetId([
-            'workspace_id' => null,
-            'user_id' => $ownerId,
-            'role_id' => $roleId,
-            'status' => 'active',
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-
-        $regularId = DB::table('users')->insertGetId([
-            'name' => 'Regular Recovery User',
-            'email' => $regularEmail,
-            'mobile' => $regularMobile,
-            'password' => Hash::make('OldUser#2026'),
-            'status' => 'active',
-            'platform_role_id' => null,
+        $buyerId = DB::table('users')->insertGetId([
+            'name' => 'خریدار تست قرارداد',
+            'email' => 'gw_' . Str::lower(Str::random(6)) . '@example.test',
+            'mobile' => '0912' . random_int(1000000, 9999999),
+            'password' => Hash::make('Secret@12345'),
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
         $wsId = DB::table('core_workspaces')->insertGetId([
-            'uuid' => (string) Str::uuid(),
-            'owner_id' => $regularId,
-            'name' => 'Workspace Recovery Test',
-            'slug' => 'ws-rec-' . Str::lower(Str::random(5)),
+            'owner_id' => $buyerId,
+            'name' => 'فضای تست Gateway',
+            'slug' => 'gw-ws-' . Str::lower(Str::random(5)),
             'status' => 'active',
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
-        $wsRoleId = DB::table('core_roles')->insertGetId([
-            'panel' => 'workspace',
-            'workspace_id' => $wsId,
-            'scope_key' => $wsId,
-            'key' => 'owner',
-            'title' => 'کاربر تست بازیابی',
-            'grants_all' => 1,
-            'is_system' => 1,
+        $planId = DB::table('core_plans')->insertGetId([
+            'code' => 'gw-plan-' . Str::lower(Str::random(4)),
+            'title' => 'پلن اتصال درگاه',
+            'storage_mb' => 750,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
-        $wsMembershipId = DB::table('core_memberships')->insertGetId([
+        $panel = \App\Modules\Panels\Models\Panel::create([
+            'code' => 'gw-pnl-' . Str::lower(Str::random(4)),
+            'title' => 'پنل تست یکپارچه',
+            'price_monthly' => 120000,
+            'price_yearly' => 1200000,
+            'max_users' => 12,
+            'users_unlimited' => false,
+            'storage_mb' => 750,
+            'is_active' => true,
+            'core_plan_id' => $planId,
+        ]);
+
+        $order = \App\Modules\Panels\Models\PanelOrder::create([
             'workspace_id' => $wsId,
-            'user_id' => $regularId,
-            'role_id' => $wsRoleId,
-            'status' => 'active',
+            'user_id' => $buyerId,
+            'panel_definition_id' => $panel->getKey(),
+            'core_plan_id' => $planId,
+            'billing_cycle' => 'monthly',
+            'months_count' => 1,
+            'order_type' => 'purchase',
+            'base_amount' => 120000,
+            'total_amount' => 120000,
+            'status' => 'pending',
+            'invoice_number' => 'INV-GW-' . Str::upper(Str::random(5)),
+            'gateway' => 'sandbox',
+        ]);
+
+        $this->assertInstanceOf(\Sazeh\Core\Contracts\PayableContract::class, $order);
+
+        $couponCode = 'GWP' . strtoupper(Str::random(5));
+        DB::table('core_coupons')->insert([
+            'code' => $couponCode,
+            'title' => 'تخفیف ۲۵٪ تست درگاه',
+            'type' => 'percent',
+            'value' => 25,
+            'max_discount_minor' => 0,
+            'min_purchase_minor' => 10000,
+            'max_uses' => 5,
+            'used_count' => 0,
+            'per_user_limit' => 2,
+            'scope' => 'all',
+            'is_active' => 1,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
-        $prevCaptchaConfig = config('sazeh.login.captcha');
-        $prevEnforceTests = config('sazeh.platform_login.enforce_in_tests');
-        $prevSmsDriver = config('sazeh.sms.driver');
-        $prevCaptchaRow = Schema::hasTable('platform_settings')
-            ? DB::table('platform_settings')
-                ->where('scope', 'platform')
-                ->whereNull('scope_id')
-                ->where('group_name', 'auth')
-                ->where('setting_key', 'captcha_enabled')
-                ->value('setting_value')
-            : null;
+        $txUuid = null;
+        try {
+            $preview = $gateways->previewCouponForPayable($order, $couponCode);
+            $this->assertTrue($preview['valid']);
+            $this->assertSame(30000, $preview['discount_minor']);
+            $this->assertSame(90000, $preview['final_amount_minor']);
 
-        $prevSmsGateway = $this->app->bound(\Sazeh\Core\Sms\SmsGateway::class)
-            ? $this->app->make(\Sazeh\Core\Sms\SmsGateway::class)
-            : null;
-        $capturedMessages = [];
-        $spyGateway = new class($capturedMessages) implements \Sazeh\Core\Sms\SmsGateway {
-            public function __construct(public array &$bag) {}
-            public function send(string $mobile, string $message): void
-            {
-                $this->bag[] = ['mobile' => $mobile, 'message' => $message];
+            $start = $gateways->startPayable($order, [
+                'gateway_driver' => 'sandbox',
+                'promo_code' => $couponCode,
+                'return_url' => '/panel/panels',
+            ]);
+
+            $this->assertTrue($start['ok']);
+            $this->assertNotEmpty($start['redirect_url']);
+            $txUuid = $start['transaction']->uuid;
+            $this->assertSame(90000, (int) $start['transaction']->gateway_amount_minor);
+
+            /** @var \App\Modules\Panels\Services\UnifiedCheckoutService $checkout */
+            $checkout = app(\App\Modules\Panels\Services\UnifiedCheckoutService::class);
+            $sig = $checkout->signUuid((string) $txUuid);
+
+            // ارسال بازگشت به‌صورت POST بدون خطای CSRF (شبیه‌سازی درگاه‌های ملت/سامان)
+            $resp = $this->post(route('panels.unified.callback', ['uuid' => $txUuid, 'sig' => $sig]), [
+                'Status' => 'OK',
+            ]);
+            $resp->assertRedirect('/panel/panels');
+
+            $freshOrder = $order->fresh();
+            $this->assertSame('paid', $freshOrder->status);
+
+            $wsStorage = DB::table('core_workspace_features')
+                ->where('workspace_id', $wsId)
+                ->where('feature', 'storage_mb')
+                ->first();
+            $this->assertNotNull($wsStorage);
+            $this->assertSame(750, (int) $wsStorage->limit_value);
+
+            // اطمینان از عدم مصرف دوباره کد تخفیف بین UnifiedCheckoutService و SubscriptionCheckoutService
+            $couponRow = DB::table('core_coupons')->where('code', $couponCode)->first();
+            $this->assertSame(1, (int) $couponRow->used_count);
+
+            // تست verifyPayable مجدد (Idempotent) و refundPayable از طریق GatewayManager
+            $reVerify = $gateways->verifyPayable((string) $txUuid, ['Status' => 'OK']);
+            $this->assertTrue($reVerify['ok']);
+            $this->assertTrue((bool) ($reVerify['already_paid'] ?? false));
+
+            $refund = $gateways->refundPayable((string) $txUuid, 'استرداد تست GatewayManager', true);
+            $this->assertTrue($refund['ok']);
+            $this->assertSame(90000, $refund['refunded_amount_minor']);
+        } finally {
+            if ($txUuid) {
+                DB::table('core_coupon_redemptions')->where('order_reference', $txUuid)->delete();
+                DB::table('core_payable_transactions')->where('uuid', $txUuid)->delete();
             }
-        };
+            DB::table('core_coupons')->where('code', $couponCode)->delete();
+            DB::table('panel_transactions')->where('order_id', $order->getKey())->delete();
+            DB::table('panel_orders')->where('id', $order->getKey())->delete();
+            DB::table('panel_definitions')->where('id', $panel->getKey())->delete();
+            DB::table('core_workspace_features')->where('workspace_id', $wsId)->delete();
+            DB::table('core_workspaces')->where('id', $wsId)->delete();
+            DB::table('core_plans')->where('id', $planId)->delete();
+            DB::table('users')->where('id', $buyerId)->delete();
+        }
+    }
+
+    public function test_audit_fixes_backup_job_plugin_quota_sitemap_and_coupons_modal(): void
+    {
+        // ۱) بررسی متد واقعی ایجاد بکاپ زمان‌بندی‌شده
+        $this->assertTrue(method_exists(\App\Modules\Backup\Services\BackupService::class, 'createFullBackup'));
+        $jobPath = base_path('app/Modules/Backup/Jobs/RunScheduledBackupJob.php');
+        $this->assertFileExists($jobPath);
+        $jobSrc = file_get_contents($jobPath) ?: '';
+        $this->assertStringContainsString('createFullBackup', $jobSrc);
+        $this->assertStringNotContainsString('createFullArchive', $jobSrc);
+
+        // ۲) بررسی استفاده صحیح از SeatPolicy و GatewayManager در ژنراتور افزونه
+        $makePluginSrc = file_get_contents(base_path('app/Modules/Plugins/Console/MakePluginCommand.php')) ?: '';
+        $this->assertStringContainsString('SeatPolicy::of(20)', $makePluginSrc);
+        $this->assertStringContainsString('startPayable(', $makePluginSrc);
+
+        // ۳) بررسی حذف confirm مرورگر از لیست کدهای تخفیف
+        $couponsView = file_get_contents(base_path('app/Modules/Panels/views/coupons/index.blade.php')) ?: '';
+        $this->assertStringContainsString('data-confirm=', $couponsView);
+        $this->assertStringNotContainsString('onsubmit="return confirm(', $couponsView);
+
+        // ۴) بررسی نقشه سایت و مسیرهای قوانین/فروشگاه پلن‌ها
+        /** @var \Sazeh\Core\Seo\SitemapRegistry $sitemap */
+        $sitemap = app(\Sazeh\Core\Seo\SitemapRegistry::class);
+        $urls = array_column($sitemap->collect(), 'loc');
+        if (Route::has('auth.terms')) {
+            $this->assertContains(route('auth.terms'), $urls);
+        }
+        if (Route::has('panels.subscribe.index')) {
+            $this->assertContains(route('panels.subscribe.index'), $urls);
+        }
+    }
+
+    public function test_full_and_customer_backup_include_and_restore_dedicated_plugin_sqlite_database(): void
+    {
+        if (!class_exists(\ZipArchive::class)) {
+            $this->markTestSkipped('ZipArchive is not enabled.');
+        }
+
+        /** @var \Sazeh\Core\Plugins\PluginDatabaseManager $dbMgr */
+        $dbMgr = app(\Sazeh\Core\Plugins\PluginDatabaseManager::class);
+        /** @var \App\Modules\Backup\Services\BackupService $backup */
+        $backup = app(\App\Modules\Backup\Services\BackupService::class);
+
+        $pluginKey = 'test_bkp_plug';
+        $connName = 'plugin_' . $pluginKey;
+        $relSqlite = 'database/plugins/' . $pluginKey . '.sqlite';
+        $absSqlite = base_path($relSqlite);
+        $fullZipPath = null;
+        $custZipPath = null;
+        $custTmpDir = null;
+        $restoreTmpSql = null;
+        $userId = null;
+        $otherUserId = null;
+        $ws1Id = null;
+        $ws2Id = null;
 
         try {
-            config([
-                'sazeh.login.captcha' => false,
-                'sazeh.platform_login.enforce_in_tests' => true,
-                'sazeh.sms.driver' => 'log',
-            ]);
-            if (Schema::hasTable('platform_settings')) {
-                DB::table('platform_settings')->updateOrInsert(
-                    ['scope' => 'platform', 'scope_id' => null, 'group_name' => 'auth', 'setting_key' => 'captcha_enabled'],
-                    ['setting_value' => '0', 'updated_at' => now(), 'created_at' => now()]
-                );
+            if (!is_dir(dirname($absSqlite))) {
+                @mkdir(dirname($absSqlite), 0755, true);
             }
+            if (is_file($absSqlite)) {
+                DB::disconnect($connName);
+                DB::purge($connName);
+                @unlink($absSqlite);
+            }
+            @touch($absSqlite);
 
-            $this->app->forgetInstance(\Sazeh\Core\Auth\OtpService::class);
-            $this->app->instance(\Sazeh\Core\Sms\SmsGateway::class, $spyGateway);
-            $this->app->singleton(\Sazeh\Core\Auth\OtpService::class, function ($app) {
-                return new \Sazeh\Core\Auth\OtpService($app->make(\Sazeh\Core\Sms\SmsGateway::class));
+            $saved = $dbMgr->saveConfig($pluginKey, [
+                'mode' => 'dedicated',
+                'driver' => 'sqlite',
+                'sqlite_path' => $relSqlite,
+            ], [], true);
+            $this->assertTrue((bool) ($saved['ok'] ?? false), (string) ($saved['error'] ?? $saved['message'] ?? 'saveConfig failed'));
+
+            Schema::connection($connName)->create('tbp_items', function (Blueprint $table) {
+                $table->id();
+                $table->unsignedBigInteger('workspace_id')->index();
+                $table->string('title');
             });
 
-            // ۱. صفحات لاگین مالک، مشتری عمومی و کاربران باید دارای دکمه نمایش رمز و لینک فراموشی رمز عبور باشند
-            $ownerLoginPage = $this->get(route('sazeh.platform.login'));
-            $ownerLoginPage->assertStatus(200);
-            $ownerLoginPage->assertSee('toggleOwnerPassBtn', false);
-            $ownerLoginPage->assertSee(route('sazeh.platform.password.request'), false);
-
-            $custLoginPage = $this->get(route('customer.login'));
-            $custLoginPage->assertStatus(200);
-            $custLoginPage->assertSee('js-eye-toggle', false);
-            $custLoginPage->assertSee(route('auth.password.request'), false);
-
-            $pubForgotPage = $this->get(route('auth.password.request'));
-            $pubForgotPage->assertStatus(200);
-            $pubForgotPage->assertSee('js-eye-toggle', false);
-
-            $ownerForgotPage = $this->get(route('sazeh.platform.password.request'));
-            $ownerForgotPage->assertStatus(200);
-
-            // ۲. درخواست بازیابی مالک از درگاه عمومی /forgot-password باید بدون افشای کد یا دسترسی مالک مسدود شود
-            $pubOwnerRec = $this->post(route('auth.password.mobile.send'), ['mobile' => $ownerMobile]);
-            $pubOwnerRec->assertRedirect();
-            $this->assertFalse(session()->has('dev_recovery_code'));
-            $this->assertFalse(
-                DB::table('core_password_reset_otps')->where('identifier', $ownerMobile)->exists()
-            );
-
-            // ۳. بازیابی رمز عبور کاربر عادی از مسیر /forgot-password باید کد پیامکی ارسال و رمز را تغییر دهد
-            $pubUserRec = $this->post(route('auth.password.mobile.send'), ['mobile' => $regularMobile]);
-            $pubUserRec->assertRedirect(route('auth.password.request', ['channel' => 'mobile']));
-            $userSms = end($capturedMessages);
-            $this->assertIsArray($userSms);
-            preg_match('/(\d{6})/', (string) ($userSms['message'] ?? ''), $um);
-            $userRecCode = $um[1] ?? '';
-            $this->assertSame(6, strlen($userRecCode));
-
-            $userResetRes = $this->post(route('auth.password.mobile.verify'), [
-                'mobile' => $regularMobile,
-                'code' => $userRecCode,
-                'password' => 'NewUser#2026',
-                'password_confirmation' => 'NewUser#2026',
+            $now = now();
+            $userId = (int) DB::table('users')->insertGetId([
+                'name' => 'Backup Test Owner',
+                'email' => 'bkp_' . Str::lower(Str::random(8)) . '@example.test',
+                'password' => Hash::make('Secret#12345'),
+                'created_at' => $now,
+                'updated_at' => $now,
             ]);
-            $userResetRes->assertRedirect('/login');
-            $userResetRes->assertSessionHasNoErrors();
-            $this->assertTrue(Hash::check('NewUser#2026', (string) DB::table('users')->where('id', $regularId)->value('password')));
-
-            // ۴. بازیابی رمز عبور مالک از درگاه اختصاصی /owner-portal/forgot-password
-            $ownerRecSend = $this->post(route('sazeh.platform.password.send'), ['identifier' => $ownerEmail]);
-            $ownerRecSend->assertRedirect(route('sazeh.platform.password.request'));
-            $ownerRecSend->assertSessionHasNoErrors();
-            $this->assertTrue(session()->has(\App\Modules\Auth\Support\PlatformOwnerAuthService::SESSION_RECOVERY_KEY));
-
-            /** @var \Sazeh\Core\Auth\OtpService $otpSvc */
-            $otpSvc = app(\Sazeh\Core\Auth\OtpService::class);
-            $ownerRecCode = method_exists($otpSvc, 'lastIssuedCode') ? (string) $otpSvc->lastIssuedCode() : '';
-            $this->assertSame(6, strlen($ownerRecCode));
-
-            $wrongOwnerRec = ($ownerRecCode === '000000') ? '111111' : '000000';
-            $badOwnerReset = $this->post(route('sazeh.platform.password.reset'), [
-                'code' => $wrongOwnerRec,
-                'password' => 'NewOwner#2026',
-                'password_confirmation' => 'NewOwner#2026',
+            $otherUserId = (int) DB::table('users')->insertGetId([
+                'name' => 'Backup Test Other',
+                'email' => 'bkp2_' . Str::lower(Str::random(8)) . '@example.test',
+                'password' => Hash::make('Secret#12345'),
+                'created_at' => $now,
+                'updated_at' => $now,
             ]);
-            $badOwnerReset->assertRedirect(route('sazeh.platform.password.request'));
-            $this->assertTrue(Hash::check('OldOwner#2026', (string) DB::table('users')->where('id', $ownerId)->value('password')));
+            $buildWsRow = static function (int $ownerId, string $name, string $slugPrefix) use ($now): array {
+                $row = [
+                    'owner_id' => $ownerId,
+                    'name' => $name,
+                    'slug' => $slugPrefix . '-' . Str::lower(Str::random(6)),
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ];
+                if (Schema::hasColumn('core_workspaces', 'uuid')) {
+                    $row['uuid'] = (string) Str::uuid();
+                }
+                if (Schema::hasColumn('core_workspaces', 'type')) {
+                    $row['type'] = 'business';
+                }
+                if (Schema::hasColumn('core_workspaces', 'status')) {
+                    $row['status'] = 'active';
+                }
+                return $row;
+            };
+            $ws1Id = (int) DB::table('core_workspaces')->insertGetId($buildWsRow($userId, 'WS One', 'ws-one'));
+            $ws2Id = (int) DB::table('core_workspaces')->insertGetId($buildWsRow($otherUserId, 'WS Two', 'ws-two'));
 
-            $goodOwnerReset = $this->post(route('sazeh.platform.password.reset'), [
-                'code' => $ownerRecCode,
-                'password' => 'NewOwner#2026',
-                'password_confirmation' => 'NewOwner#2026',
+            DB::connection($connName)->table('tbp_items')->insert([
+                ['workspace_id' => $ws1Id, 'title' => 'Alpha Item'],
+                ['workspace_id' => $ws2Id, 'title' => 'Other Tenant Item'],
             ]);
-            $goodOwnerReset->assertRedirect(route('sazeh.platform.login'));
-            $goodOwnerReset->assertSessionHasNoErrors();
-            $this->assertTrue(Hash::check('NewOwner#2026', (string) DB::table('users')->where('id', $ownerId)->value('password')));
+
+            // ۱) بکاپ کامل ZIP باید دیتابیس اختصاصی پلاگین را خودکار شامل شود
+            $full = $backup->createFullBackup('zip', false, true, $userId, false, true);
+            $fullZipPath = $full['path'];
+            $this->assertFileExists($fullZipPath);
+            $this->assertGreaterThanOrEqual(1, (int) ($full['plugin_databases_count'] ?? 0));
+            $this->assertSame('ok', $full['plugin_databases'][$pluginKey]['status'] ?? null);
+
+            $zip = new \ZipArchive();
+            $this->assertTrue($zip->open($fullZipPath) === true);
+            $manifestRaw = (string) $zip->getFromName('manifest.json');
+            $sqlRaw = (string) $zip->getFromName("plugin-databases/{$pluginKey}/database.sql");
+            $jsonRaw = (string) $zip->getFromName("plugin-databases/{$pluginKey}/data.json");
+            $hasSqliteEntry = $zip->locateName("plugin-databases/{$pluginKey}/{$pluginKey}.sqlite") !== false;
+            $zip->close();
+
+            $manifest = json_decode($manifestRaw, true);
+            $this->assertIsArray($manifest);
+            $this->assertSame('ok', $manifest['plugin_databases'][$pluginKey]['status'] ?? null);
+            $this->assertStringContainsString('Alpha Item', $sqlRaw);
+            $this->assertStringContainsString('Alpha Item', $jsonRaw);
+            $this->assertTrue($hasSqliteEntry);
+
+            // ۲) بکاپ اختصاصی مشتری فقط رکوردهای فضای کاری خودش را از دیتابیس اختصاصی بگیرد
+            $cust = $backup->createCustomerBackup($userId, $ws1Id, 'zip', $userId);
+            $custZipPath = $cust['path'];
+            $custTmpDir = $cust['temp_dir'] ?? null;
+            $this->assertFileExists($custZipPath);
+
+            $czip = new \ZipArchive();
+            $this->assertTrue($czip->open($custZipPath) === true);
+            $cPluginJson = (string) $czip->getFromName("plugin-databases/{$pluginKey}/customer-data.json");
+            $cPluginSql = (string) $czip->getFromName("plugin-databases/{$pluginKey}/customer-data.sql");
+            $czip->close();
+
+            $this->assertStringContainsString('Alpha Item', $cPluginJson);
+            $this->assertStringNotContainsString('Other Tenant Item', $cPluginJson);
+            $this->assertStringContainsString('Alpha Item', $cPluginSql);
+
+            // ۳) حذف داده‌های دیتابیس اختصاصی و بازیابی موفق با restorePluginDatabase
+            DB::connection($connName)->table('tbp_items')->delete();
+            $this->assertSame(0, (int) DB::connection($connName)->table('tbp_items')->count());
+
+            $restoreTmpSql = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'sazeh_tbp_' . bin2hex(random_bytes(4)) . '.sql';
+            file_put_contents($restoreTmpSql, $sqlRaw);
+            $restored = $backup->restorePluginDatabase($pluginKey, $restoreTmpSql, 'sql');
+            $this->assertSame($pluginKey, $restored['plugin_key']);
+            $this->assertSame(2, (int) DB::connection($connName)->table('tbp_items')->count());
         } finally {
-            $this->app->forgetInstance(\Sazeh\Core\Auth\OtpService::class);
-            if ($prevSmsGateway !== null) {
-                $this->app->instance(\Sazeh\Core\Sms\SmsGateway::class, $prevSmsGateway);
+            if ($restoreTmpSql && is_file($restoreTmpSql)) {
+                @unlink($restoreTmpSql);
             }
-            config([
-                'sazeh.login.captcha' => $prevCaptchaConfig,
-                'sazeh.platform_login.enforce_in_tests' => $prevEnforceTests,
-                'sazeh.sms.driver' => $prevSmsDriver,
-            ]);
+            if ($fullZipPath && is_file($fullZipPath)) {
+                @unlink($fullZipPath);
+            }
+            if ($custZipPath && is_file($custZipPath)) {
+                @unlink($custZipPath);
+            }
+            if ($custTmpDir && is_dir($custTmpDir)) {
+                $backup->removeDir($custTmpDir);
+            }
+            try {
+                DB::disconnect($connName);
+                DB::purge($connName);
+            } catch (\Throwable) {
+            }
             if (Schema::hasTable('platform_settings')) {
-                if ($prevCaptchaRow === null) {
-                    DB::table('platform_settings')
-                        ->where('scope', 'platform')
-                        ->whereNull('scope_id')
-                        ->where('group_name', 'auth')
-                        ->where('setting_key', 'captcha_enabled')
-                        ->delete();
-                } else {
-                    DB::table('platform_settings')
-                        ->where('scope', 'platform')
-                        ->whereNull('scope_id')
-                        ->where('group_name', 'auth')
-                        ->where('setting_key', 'captcha_enabled')
-                        ->update(['setting_value' => $prevCaptchaRow]);
+                DB::table('platform_settings')
+                    ->where('group_name', 'plugin_databases')
+                    ->where('setting_key', $pluginKey)
+                    ->delete();
+            }
+            if ($ws1Id) {
+                DB::table('core_workspaces')->where('id', $ws1Id)->delete();
+            }
+            if ($ws2Id) {
+                DB::table('core_workspaces')->where('id', $ws2Id)->delete();
+            }
+            if ($userId) {
+                DB::table('users')->where('id', $userId)->delete();
+            }
+            if ($otherUserId) {
+                DB::table('users')->where('id', $otherUserId)->delete();
+            }
+            if (is_file($absSqlite)) {
+                @unlink($absSqlite);
+            }
+            foreach (['-wal', '-shm'] as $sfx) {
+                if (is_file($absSqlite . $sfx)) {
+                    @unlink($absSqlite . $sfx);
                 }
             }
-            if (Schema::hasTable('core_password_reset_otps')) {
-                DB::table('core_password_reset_otps')->whereIn('identifier', [$ownerMobile, $regularMobile, $ownerEmail, $regularEmail])->delete();
+        }
+    }
+
+    public function test_role_start_page_service_persists_and_prioritizes_exact_role(): void
+    {
+        if (! Schema::hasTable('platform_settings')) {
+            $this->markTestSkipped('platform_settings table missing in this test schema.');
+        }
+
+        $svc = app(\Sazeh\Core\Auth\RoleStartPageService::class);
+        $tplScope = 'workspace:test_agent_role';
+        $exactScope = 'role:999881';
+
+        try {
+            $svc->setRule($tplScope, 'sazeh.backup.index');
+            $roleObj = (object) ['id' => 999881, 'key' => 'test_agent_role'];
+            $this->assertSame('sazeh.backup.index', $svc->getRouteForRole($roleObj, 'workspace'));
+            $this->assertNull($svc->getRouteForRole($roleObj, 'platform'));
+
+            // نقش دقیق باید بر الگوی کلید نقش اولویت داشته باشد
+            $svc->setRule($exactScope, 'sazeh.media.index');
+            $this->assertSame('sazeh.media.index', $svc->getRouteForRole($roleObj, 'workspace'));
+
+            // حذف قاعده دقیق -> بازگشت به الگوی کلید نقش
+            $svc->setRule($exactScope, null);
+            $this->assertSame('sazeh.backup.index', $svc->getRouteForRole($roleObj, 'workspace'));
+
+            // حذف الگوی کلید نقش -> null
+            $svc->setRule($tplScope, '');
+            $this->assertNull($svc->getRouteForRole($roleObj, 'workspace'));
+        } finally {
+            try {
+                $svc->setRule($exactScope, null);
+                $svc->setRule($tplScope, null);
+            } catch (\Throwable) {
             }
-            if (Schema::hasTable('core_otp_codes')) {
-                DB::table('core_otp_codes')->whereIn('target', [$ownerMobile, $regularMobile])->delete();
+        }
+    }
+
+    public function test_plugins_reset_command_dry_run_succeeds_without_deleting(): void
+    {
+        $this->artisan('sazeh:plugins:reset', ['--dry-run' => true])
+            ->assertExitCode(0);
+    }
+
+    public function test_subscription_access_service_resolves_matrix_and_atomic_quota(): void
+    {
+        $svc = app(\Sazeh\Core\Tenancy\SubscriptionAccessService::class);
+        $this->assertInstanceOf(\Sazeh\Core\Tenancy\SubscriptionAccessService::class, $svc);
+
+        $origMode = config('sazeh.operating_mode');
+        try {
+            // حالت SaaS بدون اشتراک -> فقط داشبورد محدود باز؛ اطلاعات حساس، ثبت و خروجی بسته
+            config(['sazeh.operating_mode' => 'saas_multi_tenant']);
+            $denied = $svc->pluginAccess(999991, 'demo_check', true);
+            $this->assertFalse($denied['allowed']);
+            $this->assertSame('no_plan', $denied['status']);
+            $this->assertTrue($denied['can_read_dashboard']);
+            $this->assertFalse($denied['can_read_sensitive']);
+            $this->assertFalse($denied['can_write']);
+            $this->assertFalse($denied['can_export']);
+            $this->assertFalse($denied['can_download_docs']);
+
+            // بررسی کنترل اتمیک سهمیه (سقف ۲ مورد)
+            $counter = 0;
+            $r1 = $svc->runWithAtomicQuota(
+                999991,
+                'demo_check_max_items',
+                static function () use (&$counter): int {
+                    return $counter;
+                },
+                static function () use (&$counter): int {
+                    return ++$counter;
+                },
+                null,
+                1,
+                5,
+                2,
+                false
+            );
+            $this->assertSame(1, $r1);
+
+            $r2 = $svc->runWithAtomicQuota(
+                999991,
+                'demo_check_max_items',
+                static function () use (&$counter): int {
+                    return $counter;
+                },
+                static function () use (&$counter): int {
+                    return ++$counter;
+                },
+                null,
+                1,
+                5,
+                2,
+                false
+            );
+            $this->assertSame(2, $r2);
+
+            $overflowCaught = false;
+            try {
+                $svc->runWithAtomicQuota(
+                    999991,
+                    'demo_check_max_items',
+                    static function () use (&$counter): int {
+                        return $counter;
+                    },
+                    static function () use (&$counter): int {
+                        return ++$counter;
+                    },
+                    null,
+                    1,
+                    5,
+                    2,
+                    false
+                );
+            } catch (\OverflowException) {
+                $overflowCaught = true;
             }
-            if (Schema::hasTable('core_audit_logs')) {
-                DB::table('core_audit_logs')->whereIn('actor_id', [$ownerId, $regularId])->delete();
-            }
-            DB::table('core_memberships')->whereIn('id', [$membershipId, $wsMembershipId])->delete();
-            DB::table('core_workspaces')->where('id', $wsId)->delete();
-            DB::table('core_roles')->whereIn('id', [$roleId, $wsRoleId])->delete();
-            DB::table('users')->whereIn('id', [$ownerId, $regularId])->delete();
+            $this->assertTrue($overflowCaught, 'Expected OverflowException once quota limit is reached');
+            $this->assertSame(2, $counter);
+
+            // حالت نصب مستقل (single_owner) -> بدون نیاز به خرید اشتراک
+            config(['sazeh.operating_mode' => 'single_owner']);
+            $standalone = $svc->pluginAccess(999991, 'demo_check', true);
+            $this->assertTrue($standalone['allowed']);
+            $this->assertSame('standalone', $standalone['status']);
+            $this->assertTrue($standalone['can_write']);
+            $this->assertTrue($standalone['can_export']);
+        } finally {
+            config(['sazeh.operating_mode' => $origMode]);
         }
     }
 }

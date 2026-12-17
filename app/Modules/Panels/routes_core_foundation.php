@@ -27,7 +27,17 @@ Route::prefix('panels/unified')
     ->name('panels.unified.')
     ->middleware(['web'])
     ->group(function () {
-        Route::get('/callback', [UnifiedCheckoutController::class, 'callback'])->name('callback');
+        Route::match(['GET', 'POST'], '/callback', [UnifiedCheckoutController::class, 'callback'])
+            ->withoutMiddleware(array_values(array_filter([
+                class_exists(\Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class)
+                    ? \Illuminate\Foundation\Http\Middleware\ValidateCsrfToken::class
+                    : null,
+                class_exists(\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class)
+                    ? \Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class
+                    : null,
+            ])))
+            ->name('callback');
+        Route::get('/mellat-redirect/{uuid}', [UnifiedCheckoutController::class, 'showMellatRedirect'])->name('mellat-redirect');
         Route::get('/sandbox/{uuid}', [UnifiedCheckoutController::class, 'showSandbox'])->name('sandbox');
         Route::post('/sandbox/{uuid}', [UnifiedCheckoutController::class, 'completeSandbox'])->name('sandbox.complete');
     });

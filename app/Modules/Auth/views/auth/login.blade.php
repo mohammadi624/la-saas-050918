@@ -1046,6 +1046,9 @@
                     مشتری یا خریدار عمومی هستید؟ <a href="{{ route('customer.login') }}">ورود از پورتال مشتریان</a>
                 </p>
             @endif
+            <p class="register-footer" style="margin-top:10px;font-size:12px;">
+                <a href="{{ url('/') }}">بازگشت به صفحه معرفی و اصلی سایت</a>
+            </p>
         </div>
     </main>
 

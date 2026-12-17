@@ -2,11 +2,10 @@
 
 namespace App\Modules\Plugins\Http\Controllers;
 
-use Illuminate\Http\RedirectResponse;
+use App\Modules\Plugins\Services\LandingContentService;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Route;
-use Illuminate\View\View;
 use Sazeh\Core\Contracts\PlatformSettingsContract;
 use Sazeh\Core\Plugins\DomainPluginRegistry;
 use Sazeh\Core\Plugins\HomeResolverService;
@@ -21,39 +20,58 @@ class HomeController extends Controller
         OperatingModeResolver $operatingMode,
         DomainPluginRegistry $registry,
         PlatformSettingsContract $settings,
-        SeoManager $seo
+        SeoManager $seo,
+        LandingContentService $landingService
     ): mixed {
         $seo->setCanonical(url('/'));
+
         $configured = $homeResolver->configuredProviderKey();
-
         if ($configured === 'panels_storefront') {
-            if (Route::has('panels.storefront')) {
-                return $this->runTargetRoute('panels.storefront', $request);
-            }
-            if (Route::has('sazeh.panels.subscribe')) {
-                return redirect()->route('sazeh.panels.subscribe');
-            }
-        }
-
-        $plugin = $homeResolver->activePlugin();
-        if ($plugin !== null) {
-            $routeName = trim((string) $plugin->homeRoute());
-            if ($routeName !== '' && $routeName !== 'sazeh.root.home' && Route::has($routeName)) {
-                return $this->runTargetRoute($routeName, $request);
+            foreach (['panels.storefront', 'sazeh.panels.subscribe', 'panels.subscribe.index'] as $panelRoute) {
+                if (Route::has($panelRoute)) {
+                    return $this->runTargetRoute($panelRoute, $request);
+                }
             }
         }
 
-        $siteName = (string) $settings->get('general', 'site_name', config('app.name', 'پلتفرم سازه'));
-        $seo->setTitle($siteName);
+        if ($configured !== 'core_landing' && ! $landingService->shouldOverridePluginHome($settings)) {
+            $plugin = $homeResolver->activePlugin();
+            if ($plugin !== null) {
+                $routeName = trim((string) $plugin->homeRoute());
+                if ($routeName !== '' && $routeName !== 'sazeh.root.home' && Route::has($routeName)) {
+                    return $this->runTargetRoute($routeName, $request);
+                }
+            }
+        }
 
-        return view('plugins::landing', [
-            'siteName' => $siteName,
-            'operatingMode' => $operatingMode->mode(),
-            'allowsPublicCustomers' => $operatingMode->allowsPublicCustomers(),
-            'panelsEnabled' => $operatingMode->isPanelsEnabled(),
-            'activePlugins' => $registry->active(),
-            'primaryColor' => (string) config('sazeh.panels.platform.color', '#3157c8'),
-        ]);
+        return $this->renderLanding($settings, $operatingMode, $registry, $seo, $landingService);
+    }
+
+    /**
+     * پیش‌نمایش و نمایش مستقیم صفحه معرفی (/intro) در هر حالت بهره‌برداری.
+     */
+    public function preview(
+        OperatingModeResolver $operatingMode,
+        DomainPluginRegistry $registry,
+        PlatformSettingsContract $settings,
+        SeoManager $seo,
+        LandingContentService $landingService
+    ): mixed {
+        $seo->setCanonical(url('/'));
+        return $this->renderLanding($settings, $operatingMode, $registry, $seo, $landingService);
+    }
+
+    private function renderLanding(
+        PlatformSettingsContract $settings,
+        OperatingModeResolver $operatingMode,
+        DomainPluginRegistry $registry,
+        SeoManager $seo,
+        LandingContentService $landingService
+    ): mixed {
+        $data = $landingService->buildViewData($settings, $operatingMode, $registry);
+        $seo->setTitle((string) $data['siteName']);
+
+        return view('plugins::landing', $data);
     }
 
     private function runTargetRoute(string $routeName, Request $request): mixed
@@ -62,7 +80,6 @@ class HomeController extends Controller
             $targetRoute = Route::getRoutes()->getByName($routeName);
             if ($targetRoute !== null && empty($targetRoute->parameterNames())) {
                 $targetRoute->bind($request);
-
                 return $targetRoute->run();
             }
         } catch (\Throwable) {

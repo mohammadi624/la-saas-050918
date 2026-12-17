@@ -28,6 +28,17 @@
     $visiblePolicies = array_values(array_filter($rawPolicies, fn ($p) => ($p['state'] ?? 'optional') !== 'hidden'));
     $hasMobileVisible = count(array_filter($visiblePolicies, fn ($p) => ($p['key'] ?? '') === 'mobile')) > 0;
 
+    $custSvc = (class_exists(\App\Modules\PublicCustomer\Services\PublicCustomerService::class)
+        && app()->bound(\App\Modules\PublicCustomer\Services\PublicCustomerService::class))
+        ? app(\App\Modules\PublicCustomer\Services\PublicCustomerService::class)
+        : null;
+    $showAccountTypeChoice = $custSvc ? $custSvc->shouldShowRegistrationTypeChoice() : false;
+    $requestedAccountType = old('account_type', request()->query('type', ''));
+    $resolvedAccountType = $custSvc
+        ? $custSvc->resolveRegistrationAccountType($requestedAccountType !== '' ? (string) $requestedAccountType : null)
+        : (in_array(strtolower((string) $requestedAccountType), ['customer', 'public', 'public_customer'], true) ? 'public_customer' : 'workspace_owner');
+    $prefillReferralCode = old('referral_code', request()->query('ref', session('sazeh_referral_code', '')));
+
     $themes = [
         'cobalt' => [
             'accent' => '#1d4ed8',
@@ -506,6 +517,47 @@
             align-items: center;
             gap: 10px;
         }
+        .account-type-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+        .account-type-opt {
+            position: relative;
+            display: block;
+            cursor: pointer;
+        }
+        .account-type-opt input {
+            position: absolute;
+            opacity: 0;
+            pointer-events: none;
+        }
+        .account-type-card {
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 10px 12px;
+            background: #ffffff;
+            transition: border-color .15s, background .15s, box-shadow .15s;
+        }
+        .account-type-card strong {
+            display: block;
+            font-size: 12.5px;
+            font-weight: 800;
+            color: var(--text-main);
+            margin-bottom: 2px;
+        }
+        .account-type-card span {
+            display: block;
+            font-size: 11px;
+            color: var(--text-muted);
+            line-height: 1.5;
+        }
+        .account-type-opt input:checked + .account-type-card {
+            border-color: var(--accent);
+            background: var(--accent-soft);
+            box-shadow: 0 0 0 3px var(--accent-ring);
+        }
         .hidden { display: none !important; }
     </style>
 </head>
@@ -574,6 +626,30 @@
 
             <form id="registerForm" action="{{ $registerAction }}" method="POST">
                 @csrf
+
+                @if($showAccountTypeChoice)
+                    <div class="field" style="margin-bottom: 14px;">
+                        <label class="lbl">نوع حساب کاربری *</label>
+                        <div class="account-type-grid">
+                            <label class="account-type-opt">
+                                <input type="radio" name="account_type" value="workspace_owner" {{ $resolvedAccountType === 'workspace_owner' ? 'checked' : '' }}>
+                                <div class="account-type-card">
+                                    <strong>صاحب کسب‌وکار</strong>
+                                    <span>ساخت فضای کاری و خرید پنل</span>
+                                </div>
+                            </label>
+                            <label class="account-type-opt">
+                                <input type="radio" name="account_type" value="public_customer" {{ $resolvedAccountType === 'public_customer' ? 'checked' : '' }}>
+                                <div class="account-type-card">
+                                    <strong>مشتری عمومی</strong>
+                                    <span>ثبت‌نام سریع خریدار و کیف پول</span>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+                @else
+                    <input type="hidden" name="account_type" value="{{ $resolvedAccountType }}">
+                @endif
 
                 @php
                     $policyCount = count($visiblePolicies);
@@ -751,19 +827,39 @@
                                     default => $fLabel . ' را وارد کنید',
                                 };
                             @endphp
-                            <div class="field">
-                                <label for="reg_{{ $fKey }}" class="lbl">{{ $fLabel }}{{ $reqSuffix }}</label>
-                                <input
-                                    id="reg_{{ $fKey }}"
-                                    type="{{ $inputType }}"
-                                    name="{{ $inputName }}"
-                                    value="{{ old($inputName) }}"
-                                    {{ $isReq ? 'required' : '' }}
-                                    @if($isLtr) dir="ltr" @endif
-                                    @if($fKey === 'national_code') inputmode="numeric" maxlength="11" @endif
-                                    placeholder="{{ $placeholder }}"
-                                    class="inp"
-                                >
+                            @php
+                                $isWorkspaceOnlyField = in_array($fKey, ['company_name', 'business_name'], true);
+                                $fieldVal = $fKey === 'referral_code' ? $prefillReferralCode : old($inputName);
+
+@endphp
+
+<div class="field {{ $isWorkspaceOnlyField ? 'js-workspace-only-field' : '' }}"
+     @if($isWorkspaceOnlyField && $resolvedAccountType === 'public_customer')
+         style="display:none;"
+     @endif>
+
+    <label for="reg_{{ $fKey }}" class="lbl">
+        {{ $fLabel }}{{ $reqSuffix }}
+    </label>
+
+    <input
+        id="reg_{{ $fKey }}"
+        type="{{ $inputType }}"
+        name="{{ $inputName }}"
+        value="{{ $fieldVal }}"
+        {{ ($isReq && !($isWorkspaceOnlyField && $resolvedAccountType === 'public_customer')) ? 'required' : '' }}
+        data-was-required="{{ $isReq ? '1' : '0' }}"
+        @if($isLtr) dir="ltr" @endif
+        @if($fKey === 'national_code')
+            inputmode="numeric"
+            maxlength="11"
+        @endif
+        placeholder="{{ $placeholder }}"
+        class="inp"
+    >
+
+</div>
+
                             </div>
                         @endif
                     @endforeach
@@ -868,6 +964,32 @@
 
     <script>
         (function () {
+            var accountTypeRadios = document.querySelectorAll('input[name="account_type"]');
+            var wsOnlyFields = document.querySelectorAll('.js-workspace-only-field');
+            function syncAccountTypeFields() {
+                var activeType = @json($resolvedAccountType);
+                accountTypeRadios.forEach(function (r) {
+                    if (r.type === 'radio' ? r.checked : true) {
+                        activeType = r.value;
+                    }
+                });
+                var isCustomer = activeType === 'public_customer';
+                wsOnlyFields.forEach(function (wrap) {
+                    wrap.style.display = isCustomer ? 'none' : '';
+                    wrap.querySelectorAll('input, select, textarea').forEach(function (el) {
+                        if (isCustomer) {
+                            el.required = false;
+                        } else if (el.getAttribute('data-was-required') === '1') {
+                            el.required = true;
+                        }
+                    });
+                });
+            }
+            accountTypeRadios.forEach(function (r) {
+                r.addEventListener('change', syncAccountTypeFields);
+            });
+            syncAccountTypeFields();
+
             function normalizeDigits(val) {
                 var p = ["۰","۱","۲","۳","۴","۵","۶","۷","۸","۹","٠","١","٢","٣","٤","٥","٦","٧","٨","٩"];
                 var out = String(val || "");

@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>راهنمای کامل مسیر مشتری عمومی، پورتال خریدار و ارتقا به پنل SaaS</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" />
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-soft: #f8fafc;
+      --ink: #0f172a;
+      --ink-2: #334155;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --purple: #6d28d9;
+      --purple-dark: #4c1d95;
+      --purple-soft: #f5f3ff;
+      --purple-border: #ddd6fe;
+      --teal: #0f766e;
+      --teal-soft: #f0fdfa;
+      --teal-border: #99f6e4;
+      --blue: #1d4ed8;
+      --blue-soft: #eff6ff;
+      --blue-border: #bfdbfe;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --amber-border: #fde68a;
+      --emerald: #047857;
+      --emerald-soft: #ecfdf5;
+      --emerald-border: #a7f3d0;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Vazirmatn', Tahoma, "Segoe UI", system-ui, sans-serif;
+      font-size: 14px;
+      line-height: 1.9;
+    }
+
+    .wrap {
+      max-width: 1080px;
+      margin: 24px auto;
+      padding: 0 16px 56px;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #1e1b4b 0%, #4c1d95 52%, #0f766e 100%);
+      color: #ffffff;
+      border-radius: 20px;
+      padding: 28px 30px;
+      box-shadow: 0 18px 36px rgba(15, 23, 42, 0.16);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      margin-bottom: 20px;
+    }
+
+    .hero-badge {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 999px;
+      padding: 3px 12px;
+      font-size: 11.5px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      font-weight: 800;
+      line-height: 1.45;
+    }
+
+    .hero p {
+      margin: 0;
+      font-size: 13.5px;
+      color: rgba(255, 255, 255, 0.88);
+      max-width: 680px;
+    }
+
+    .hero-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 9px 15px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s;
+    }
+
+    .btn:hover { background: rgba(255, 255, 255, 0.22); }
+    .btn.solid {
+      background: #ffffff;
+      color: #1e1b4b;
+      border-color: #ffffff;
+    }
+    .btn.solid:hover { background: #f8fafc; }
+
+    .toc {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toc-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--muted);
+      margin-left: 8px;
+    }
+
+    .toc a {
+      text-decoration: none;
+      color: var(--ink-2);
+      background: var(--surface-soft);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 4px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      transition: all 0.15s;
+    }
+
+    .toc a:hover {
+      background: var(--purple-soft);
+      border-color: var(--purple-border);
+      color: var(--purple);
+    }
+
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 24px 26px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .sec-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: var(--purple-soft);
+      border: 1px solid var(--purple-border);
+      color: var(--purple);
+      font-size: 13px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .sec-head h2 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    .role-card {
+      border-radius: 14px;
+      padding: 16px 18px;
+      border: 1px solid var(--line);
+      background: var(--surface-soft);
+    }
+
+    .role-card.purple { background: var(--purple-soft); border-color: var(--purple-border); }
+    .role-card.teal { background: var(--teal-soft); border-color: var(--teal-border); }
+    .role-card.blue { background: var(--blue-soft); border-color: var(--blue-border); }
+
+    .role-card .tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 9px;
+      border-radius: 8px;
+      margin-bottom: 8px;
+      background: #ffffff;
+      border: 1px solid rgba(15, 23, 42, 0.08);
+    }
+
+    .role-card h3 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    .role-card p, .role-card ul {
+      margin: 0;
+      font-size: 12.8px;
+      color: var(--ink-2);
+    }
+
+    .role-card ul {
+      padding-right: 18px;
+      margin-top: 8px;
+    }
+
+    .role-card li { margin-bottom: 4px; }
+
+    .callout {
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin: 14px 0;
+      font-size: 13px;
+      border: 1px solid;
+    }
+
+    .callout.info { background: var(--blue-soft); border-color: var(--blue-border); color: #1e3a8a; }
+    .callout.ok { background: var(--emerald-soft); border-color: var(--emerald-border); color: #065f46; }
+    .callout.warn { background: var(--amber-soft); border-color: var(--amber-border); color: #92400e; }
+
+    .callout strong { font-weight: 800; }
+
+    .flow-steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin: 14px 0;
+    }
+
+    .step {
+      border: 1px solid var(--line);
+      background: var(--surface-soft);
+      border-radius: 14px;
+      padding: 14px;
+      position: relative;
+    }
+
+    .step-badge {
+      display: inline-block;
+      background: var(--purple);
+      color: #ffffff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 7px;
+      margin-bottom: 6px;
+    }
+
+    .step h4 {
+      margin: 0 0 5px;
+      font-size: 13.5px;
+      font-weight: 800;
+    }
+
+    .step p {
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--ink-2);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 13px;
+    }
+
+    th, td {
+      border: 1px solid var(--line);
+      padding: 10px 12px;
+      text-align: right;
+      vertical-align: top;
+    }
+
+    th {
+      background: #f8fafc;
+      font-weight: 800;
+      color: var(--ink);
+      font-size: 12.5px;
+    }
+
+    tr:nth-child(even) td { background: #fcfcfd; }
+
+    code, .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-size: 12px;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 6px;
+      border: 1px solid #e2e8f0;
+    }
+
+    .code-box {
+      position: relative;
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin: 12px 0;
+      overflow-x: auto;
+      direction: ltr;
+      text-align: left;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.3px;
+      line-height: 1.75;
+    }
+
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-family: 'Vazirmatn', Tahoma, sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .copy-btn:hover { background: rgba(255, 255, 255, 0.24); }
+
+    .screenshot-box {
+      border: 1px solid var(--purple-border);
+      background: #faf5ff;
+      border-radius: 14px;
+      padding: 16px;
+      margin-top: 14px;
+    }
+
+    .screenshot-box h4 {
+      margin: 0 0 8px;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--purple-dark);
+    }
+
+    .pill-ok {
+      display: inline-block;
+      background: var(--emerald-soft);
+      color: var(--emerald);
+      border: 1px solid var(--emerald-border);
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 7px;
+    }
+
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 26px;
+    }
+
+    @media print {
+      body { background: #ffffff; }
+      .wrap { max-width: 100%; margin: 0; padding: 0; }
+      .hero-actions, .toc, .copy-btn { display: none !important; }
+      .section { box-shadow: none; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div>
+        <span class="hero-badge">راهنمای جامع معماری و کاربری · ماژول PublicCustomer</span>
+        <h1>مسیر مستقل مشتری عمومی، پورتال خریدار و ارتقا به پنل SaaS</h1>
+        <p>
+          راهنمای کامل کار با پورتال مشتریان عمومی (<code>/customer/*</code>)، تفکیک ثبت‌نام و ورود از مالکان پنل کسب‌وکار، فرآیند تبدیل مشتری به فروشنده/خریدار پنل (<code>/customer/upgrade</code>)، تنظیمات بخش ۱۳ و توسعه افزونه‌های بعدی.
+        </p>
+      </div>
+      <div class="hero-actions">
+        <button type="button" class="btn solid" onclick="window.print()">چاپ / ذخیره PDF</button>
+        <a href="/sazeh-register-fix.zip" download class="btn">دانلود بسته کامل (ZIP)</a>
+      </div>
+    </header>
+
+    <nav class="toc" aria-label="فهرست سریع">
+      <span class="toc-title">دسترسی سریع:</span>
+      <a href="#roles">۱. تفکیک ۳ نقش اصلی</a>
+      <a href="#upgrade">۲. ارتقا به فروشنده SaaS (/customer/upgrade)</a>
+      <a href="#routes">۳. نقشه صفحات پورتال مشتری</a>
+      <a href="#unified-auth">۴. ثبت‌نام و ورود یکپارچه</a>
+      <a href="#admin">۵. تنظیمات بخش ۱۳ و مدیریت مشتریان</a>
+      <a href="#plugins">۶. اتصال افزونه‌های بعدی (املاک/فروشگاه)</a>
+      <a href="#troubleshoot">۷. نکات کلیدی و عیب‌یابی</a>
+    </nav>
+
+    <!-- بخش ۱ -->
+    <section id="roles" class="section">
+      <div class="sec-head">
+        <span class="sec-num">۱</span>
+        <h2>تفکیک کامل ۳ هویت اصلی در هسته پایلوت</h2>
+      </div>
+      <p>
+        در ساختار قبلی، هر فردی که در سایت ثبت‌نام می‌کرد بلافاصله یک «فضای کاری (Workspace)» می‌گرفت و اگر فضای کاری نداشت، هنگام ورود با پیام <em>«هیچ بخش فعالی برای شما وجود ندارد»</em> متوقف می‌شد. در معماری جدید، هویت‌های سامانه کاملاً از هم جدا شده‌اند:
+      </p>
+
+      <div class="grid-3">
+        <div class="role-card purple">
+          <span class="tag">جدول core_public_accounts</span>
+          <h3>۱. مشتری / خریدار عمومی</h3>
+          <p>کاربر عادی سایت که فقط برای خرید کالا، ثبت آگهی، دریافت کد معرف یا استفاده از کیف پول ثبت‌نام می‌کند.</p>
+          <ul>
+            <li>مسیر ورود و پورتال: <code>/customer/*</code></li>
+            <li>بدون رکورد در <code>core_workspaces</code></li>
+            <li>بدون رکورد در <code>core_memberships</code></li>
+            <li>دارای کد معرف و کیف پول در <code>core_wallets</code></li>
+          </ul>
+        </div>
+
+        <div class="role-card teal">
+          <span class="tag">جدول core_workspaces</span>
+          <h3>۲. خریدار پنل / فروشنده (SaaS)</h3>
+          <p>صاحب کسب‌وکاری که پنل اختصاصی دارد (مثل فروشگاه لوازم یدکی، آژانس املاک یا کلینیک) و تیم خود را مدیریت می‌کند.</p>
+          <ul>
+            <li>مسیر پنل مدیریت کسب‌وکار: <code>/panel/*</code></li>
+            <li>دارای اشتراک و پلن فعال در ماژول Panels</li>
+            <li>می‌تواند هم‌زمان نقش مشتری عمومی هم داشته باشد (Dual-Role)</li>
+          </ul>
+        </div>
+
+        <div class="role-card blue">
+          <span class="tag">جدول users.platform_role_id</span>
+          <h3>۳. مالک پلتفرم / مدیر کل سایت</h3>
+          <p>ادمین اصلی کل سایت که تنظیمات پایه، تعرفه پلن‌ها، درگاه پرداخت، تسویه کیف پول و مشتریان را کنترل می‌کند.</p>
+          <ul>
+            <li>مسیر پنل مدیریت کل: <code>/admin/*</code></li>
+            <li>مرکز مدیریت مشتریان: <code>/admin/public-customers</code></li>
+            <li>گزارش معرف و تسویه: <code>/admin/wallet-reports</code></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout ok">
+        <strong>نتیجه معماری:</strong> خریدار عادی هرگز الکی یک «فضای کاری خالی» در دیتابیس ایجاد نمی‌کند، با خطای نداشتن پنل قفل نمی‌شود و از همان ابتدا در محیط ساده، تمیز و مخصوص مشتریان (<code>/customer</code>) فعالیت می‌کند.
+      </div>
+    </section>
+
+    <!-- بخش ۲ -->
+    <section id="upgrade" class="section">
+      <div class="sec-head">
+        <span class="sec-num">۲</span>
+        <h2>فرآیند «ارتقا به خریدار پنل / فروشنده SaaS» در صفحه /customer/upgrade</h2>
+      </div>
+      <p>
+        زمانی که یک کاربر ابتدا به‌عنوان <strong>«حساب مشتری عمومی»</strong> ثبت‌نام کرده است و بعداً تصمیم می‌گیرد فروشگاه، دفتر یا کسب‌وکار اختصاصی خود (مثلاً <strong>«لوازم یدکی»</strong>) را روی پلتفرم راه‌اندازی کند، از گزینه <strong>«ایجاد پنل کسب‌وکار / فروشنده»</strong> در منوی کناری پورتال مشتری استفاده می‌کند.
+      </p>
+
+      <div class="screenshot-box">
+        <h4>آنچه در صفحه ارتقا (<code>/customer/upgrade</code>) اتفاق می‌افتد (مثال: کسب‌وکار «لوازم یدکی»):</h4>
+        <div class="flow-steps">
+          <div class="step">
+            <span class="step-badge">گام ۱</span>
+            <h4>دریافت نام کسب‌وکار</h4>
+            <p>مشتری نام فروشگاه یا برند خود (مثلاً <code>لوازم یدکی</code>) را وارد کرده و دکمه <strong>«ایجاد پنل و مشاهده پلن‌ها»</strong> را می‌زند.</p>
+          </div>
+          <div class="step">
+            <span class="step-badge">گام ۲</span>
+            <h4>ساخت Workspace بدون تخریب حساب قبلی</h4>
+            <p>اکشن <code>CreateWorkspace</code> یک فضای کاری جدید با اسلاگ یکتا و نقش مالک (<code>owner</code>) برای همین کاربر می‌سازد.</p>
+          </div>
+          <div class="step">
+            <span class="step-badge">گام ۳</span>
+            <h4>حفظ کامل کیف پول و سوابق</h4>
+            <p>موجودی <code>core_wallets</code>، کد معرف، زیرمجموعه‌ها، آدرس و اطلاعات پروفایل کاربر در <code>core_public_accounts</code> کاملاً دست‌نخورده باقی می‌مانند.</p>
+          </div>
+          <div class="step">
+            <span class="step-badge">گام ۴</span>
+            <h4>ورود خودکار به انتخاب پلن</h4>
+            <p>نشست کاربر روی فضای کاری جدید فعال شده (<code>CurrentContext::enter</code>) و به <code>/panel/subscribe</code> (یا پنل <code>/panel</code>) هدایت می‌شود.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="callout info">
+        <strong>جابه‌جایی روان برای کاربران دوتایی (Dual-Role):</strong> پس از ارتقا، کاربر هم دسترسی پنل فروشنده (<code>/panel</code>) را دارد و هم می‌تواند هر زمان مستقیم به پورتال مشتری (<code>/customer</code>) برگردد. هنگام ورود از <code>/customer/login</code> به پورتال مشتری می‌رود و هنگام ورود از <code>/login</code> به انتخاب/ورود پنل هدایت می‌شود.
+      </div>
+
+      <div class="callout warn">
+        <strong>شرط نمایش گزینه ارتقا:</strong> منوی «ایجاد پنل کسب‌وکار / فروشنده» فقط وقتی نمایش داده می‌شود که در تنظیمات بخش ۱۳، حالت بهره‌برداری روی چندمستاجری (<code>saas_multi_tenant</code> یا <code>marketplace</code>) باشد و گزینه «فعال‌بودن فروش پنل اشتراک» (<code>panels_enabled</code>) روشن باشد و کاربر هنوز هیچ پنلی نداشته باشد.
+      </div>
+    </section>
+
+    <!-- بخش ۳ -->
+    <section id="routes" class="section">
+      <div class="sec-head">
+        <span class="sec-num">۳</span>
+        <h2>نقشه کامل مسیرها و امکانات پورتال مشتری عمومی</h2>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>مسیر (URL)</th>
+            <th>نام روت</th>
+            <th>نقش و کاربرد دقیق</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>/customer/register</code></td>
+            <td><code>customer.register</code></td>
+            <td>ثبت‌نام سریع مشتری عمومی با نام، موبایل، کد تایید پیامکی و کپچا (پشتیبانی از لینک دعوت <code>?ref=CODE</code>) بدون نیاز به نام شرکت.</td>
+          </tr>
+          <tr>
+            <td><code>/customer/login</code></td>
+            <td><code>customer.login</code></td>
+            <td>ورود اختصاصی مشتری با دو تب <strong>کد پیامکی یک‌بارمصرف (OTP)</strong> و <strong>رمز عبور</strong> به همراه کپچا.</td>
+          </tr>
+          <tr>
+            <td><code>/customer</code></td>
+            <td><code>customer.dashboard</code></td>
+            <td>پیشخوان حساب مشتری: موجودی قابل برداشت و معلق، کد معرف، لینک دعوت، درصد تکمیل پروفایل، آخرین تراکنش‌ها و ویجت‌های افزونه‌های متصل.</td>
+          </tr>
+          <tr>
+            <td><code>/customer/profile</code></td>
+            <td><code>customer.profile</code></td>
+            <td>تکمیل و ویرایش اطلاعات هویتی و پستی: نام، نام خانوادگی، ایمیل، کد ملی ۱۰ رقمی، تلفن ثابت، استان، شهر، کد پستی و نشانی ارسال.</td>
+          </tr>
+          <tr>
+            <td><code>/customer/wallet</code></td>
+            <td><code>customer.wallet</code></td>
+            <td>مدیریت کیف پول و کد معرف: ثبت شماره شبا ۲۴ رقمی (<code>IR...</code>)، اطلاعات کارت/بانک، ثبت درخواست تسویه، لیست زیرمجموعه‌ها و دفتر کل تراکنش‌ها.</td>
+          </tr>
+          <tr>
+            <td><code>/customer/security</code></td>
+            <td><code>customer.security</code></td>
+            <td>تنظیم یا تغییر رمز عبور با نوار سنجش قدرت رمز، رعایت حداقل طول رمز تنظیمات پلتفرم و گزینه بستن نشست سایر دستگاه‌ها.</td>
+          </tr>
+          <tr>
+            <td><code>/customer/upgrade</code></td>
+            <td><code>customer.upgrade</code></td>
+            <td>صفحه ارتقا به خریدار پنل / فروشنده (SaaS) برای ساخت فضای کاری اختصاصی و مشاهده پلن‌ها.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- بخش ۴ -->
+    <section id="unified-auth" class="section">
+      <div class="sec-head">
+        <span class="sec-num">۴</span>
+        <h2>هماهنگی ثبت‌نام و ورود یکپارچه (/register، /login و /wallet)</h2>
+      </div>
+      <div class="grid-2">
+        <div class="role-card">
+          <h3>در صفحه ثبت‌نام یکپارچه (<code>/register</code>)</h3>
+          <ul>
+            <li>اگر حالت بخش ۱۳ روی <code>ask_user</code> باشد، کاربر بالای فرم بین دو کارت <strong>«مشتری / خریدار عمومی»</strong> و <strong>«صاحب پنل کسب‌وکار (SaaS)»</strong> انتخاب می‌کند.</li>
+            <li>با انتخاب مشتری عمومی، فیلدهای <code>company_name</code> و <code>business_name</code> به‌صورت خودکار مخفی و از اعتبارسنجی اجباری خارج می‌شوند.</li>
+            <li>لینک‌های مستقیم از پیش انتخاب‌شده نیز پشتیبانی می‌شوند:
+              <br /><code>/register?type=customer</code> و <code>/register?type=workspace</code></li>
+          </ul>
+        </div>
+        <div class="role-card">
+          <h3>در صفحه ورود (<code>/login</code>) و کیف پول (<code>/wallet</code>)</h3>
+          <ul>
+            <li>در <code>LoginController::complete()</code>، مشتریان عمومی خالص که عضویت پنل ندارند دیگر خطای «هیچ بخش فعالی وجود ندارد» نمی‌گیرند و مستقیم وارد <code>/customer</code> می‌شوند.</li>
+            <li>اگر مشتری خالص آدرس <code>/wallet</code> را باز کند، میان‌افزار <code>RedirectPureCustomerToPortal</code> بدون ایجاد خطای Context او را به <code>/customer/wallet</code> هدایت می‌کند.</li>
+            <li>کاربران معلق‌شده (<code>status = suspended</code>) در هر دو مسیر ورود بلاک می‌شوند.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- بخش ۵ -->
+    <section id="admin" class="section">
+      <div class="sec-head">
+        <span class="sec-num">۵</span>
+        <h2>تنظیمات بخش ۱۳ و مرکز مدیریت مشتریان عمومی (/admin/public-customers)</h2>
+      </div>
+      <p>در پنل مالک سایت، مسیرهای کنترلی زیر برای مدیریت کامل این چرخه اضافه شده است:</p>
+      <table>
+        <thead>
+          <tr>
+            <th>بخش در پنل مدیریت</th>
+            <th>مسیر</th>
+            <th>توضیح کاربرد</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>تنظیمات پلتفرم · گروه ۱۳</strong></td>
+            <td><code>/admin/platform-config</code></td>
+            <td>
+              فیلد جدید <code>default_registration_account_type</code> با ۳ گزینه:
+              <br /><span class="pill-ok">ask_user</span> انتخاب توسط کاربر در <code>/register</code>
+              <br /><span class="pill-ok">public_customer</span> ثبت‌نام مستقیم به‌عنوان مشتری عمومی
+              <br /><span class="pill-ok">workspace_owner</span> ثبت‌نام مستقیم به‌عنوان مالک پنل SaaS
+            </td>
+          </tr>
+          <tr>
+            <td><strong>مرکز مدیریت مشتریان عمومی</strong></td>
+            <td><code>/admin/public-customers</code></td>
+            <td>
+              نمایش آمار کل مشتریان، تعداد موبایل‌های تاییدشده، مشتریان خالص بدون پنل و مجموع موجودی کیف پول؛ همراه با جستجو، فیلتر وضعیت و دکمه تعلیق/فعال‌سازی آنی هر مشتری (با لینک مستقیم «مشتریان عمومی» در منوی کناری داشبورد).
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- بخش ۶ -->
+    <section id="plugins" class="section">
+      <div class="sec-head">
+        <span class="sec-num">۶</span>
+        <h2>اتصال افزونه‌های بعدی (املاک، فروشگاه لوازم یدکی و ...) بدون تغییر هسته</h2>
+      </div>
+      <p>
+        برای اینکه در آینده هر افزونه‌ای (مثل <strong>فروشگاه لوازم یدکی</strong>، <strong>فروشگاه عمومی</strong> یا <strong>سامانه املاک</strong>) منو و کارت اختصاصی خود را در پورتال مشتری (<code>/customer</code>) نمایش دهد، هیچ فایلی از هسته را تغییر ندهید؛ کافی است در متد <code>boot()</code> سرویس‌پروایدر افزونه، هوک‌های زیر را صدا بزنید:
+      </p>
+
+      <div class="code-box">
+        <button type="button" class="copy-btn" onclick="copyCode(this)">کپی کد</button>
+<pre style="margin:0;">use App\Modules\PublicCustomer\Services\PublicCustomerService;
+
+// ۱) افزودن آیتم جدید به منوی کناری پورتال مشتری (/customer)
+PublicCustomerService::registerMenuItem([
+    'key'   => 'shop_orders',
+    'title' => 'سفارش‌های لوازم یدکی من',
+    'route' => 'shop.customer.orders', // یا 'url' => '/shop/my-orders'
+    'match' => 'shop.customer.orders*',
+    'sort'  => 25,
+]);
+
+// ۲) افزودن کارت/ویجت خلاصه در پیشخوان مشتری (/customer)
+PublicCustomerService::registerWidget([
+    'key'         => 'shop_orders_summary',
+    'title'       => 'پیگیری سفارش‌های فعال',
+    'description' => 'مشاهده وضعیت بسته‌بندی، کد رهگیری پستی و فاکتورهای خرید.',
+    'route'       => 'shop.customer.orders',
+    'cta'         => 'مشاهده سفارش‌ها',
+    'sort'        => 20,
+]);</pre>
+      </div>
+    </section>
+
+    <!-- بخش ۷ -->
+    <section id="troubleshoot" class="section">
+      <div class="sec-head">
+        <span class="sec-num">۷</span>
+        <h2>نکات اجرایی و چک‌لیست تست سریع بعد از نصب بسته</h2>
+      </div>
+      <ol style="padding-right:20px;margin:0;">
+        <li>پس از جایگزینی فایل‌های ZIP در ریشه پروژه (<code>D:\lara\la-saas</code>)، دستورات کش را اجرا کنید:
+          <br /><code>php artisan view:clear</code> و <code>php artisan optimize:clear</code>
+        </li>
+        <li>در محیط ویندوز برای جلوگیری از کرش معروف <code>ServeCommand.php</code> هنگام ارسال پیامک OTP در سرور توسعه، به‌جای <code>php artisan serve</code> از دستور زیر استفاده کنید:
+          <br /><code>php -S 127.0.0.1:8000 -t public</code>
+        </li>
+        <li>در فایل <code>.env</code> مقدار <code>DB_HOST=127.0.0.1</code> و <code>LOG_CHANNEL=daily</code> (یا <code>single</code>) باشد تا صفحات بدون تأخیر ۴ ثانیه‌ای باز شوند.</li>
+        <li>سناریوی تست کامل: ثبت‌نام از <code>/customer/register</code> → بررسی پیشخوان <code>/customer</code> و تکمیل آدرس در <code>/customer/profile</code> → بررسی عدم ساخت رکورد در <code>core_workspaces</code> → تست ارتقا در <code>/customer/upgrade</code> و بررسی انتقال به صفحه پلن‌ها → بررسی لیست مشتریان در <code>/admin/public-customers</code>.</li>
+      </ol>
+    </section>
+
+    <footer class="footer">
+      مستندات اختصاصی ماژول PublicCustomer · پلتفرم پایلوت Sazeh SaaS
+    </footer>
+  </div>
+
+  <script>
+    function copyCode(btn) {
+      var box = btn.parentElement;
+      var pre = box ? box.querySelector('pre') : null;
+      if (!pre) return;
+      navigator.clipboard.writeText(pre.innerText).then(function () {
+        var orig = btn.textContent;
+        btn.textContent = 'کپی شد';
+        setTimeout(function () { btn.textContent = orig; }, 1800);
+      });
+    }
+  </script>
+</body>
+</html>

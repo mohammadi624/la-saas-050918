@@ -5,7 +5,9 @@ namespace Sazeh\Core\Menu;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use Sazeh\Core\Access\Gatekeeper;
+use Sazeh\Core\Billing\EntitlementService;
 use Sazeh\Core\Models\MenuItem;
+use Sazeh\Core\Plugins\PluginManifestService;
 use Sazeh\Core\Tenancy\CurrentContext;
 
 class MenuService
@@ -23,7 +25,9 @@ class MenuService
                 'id' => $m->id, 'parent_id' => $m->parent_id, 'panel' => $m->panel, 'key' => $m->key,
                 'title' => $m->title, 'icon' => $m->icon, 'type' => $m->type, 'route' => $m->route, 'url' => $m->url, 'html_page_id' => $m->html_page_id,
                 'permission' => $m->permission, 'new_tab' => $m->new_tab, 'is_active' => $m->is_active,
-                'is_system' => $m->is_system, 'sort' => $m->sort, 'roles' => $m->roles->pluck('id')->all(),
+                'is_system' => $m->is_system, 'sort' => $m->sort, 'module' => $m->module,
+                'plugin_key' => $m->plugin_key ?? (str_starts_with((string) ($m->module ?? ''), 'plugin:') ? substr((string) $m->module, 7) : null),
+                'roles' => $m->roles->pluck('id')->all(),
             ])->all());
     }
 
@@ -45,6 +49,35 @@ class MenuService
         if ($item['roles'] && ! in_array($roleId, $item['roles'], true)) {
             return 'برای این نقش تعریف نشده است.';
         }
+
+        $pluginKey = trim((string) ($item['plugin_key'] ?? ''));
+        if ($pluginKey === '' && str_starts_with((string) ($item['module'] ?? ''), 'plugin:')) {
+            $pluginKey = trim(substr((string) $item['module'], 7));
+        }
+
+        if ($pluginKey !== '') {
+            try {
+                if (class_exists(PluginManifestService::class)
+                    && app()->bound(PluginManifestService::class)
+                    && ! app(PluginManifestService::class)->isActive($pluginKey)) {
+                    return 'این افزونه غیرفعال است.';
+                }
+                if (($item['panel'] ?? '') === 'workspace'
+                    && class_exists(EntitlementService::class)
+                    && app()->bound(EntitlementService::class)
+                    && ($ws = $this->ctx->workspace())) {
+                    $entitlements = app(EntitlementService::class);
+                    if (method_exists($entitlements, 'subscriptionAccess')) {
+                        $access = $entitlements->subscriptionAccess($ws, $pluginKey);
+                        if (in_array($access['code'], ['plan_missing_plugin', 'plugin_inactive'], true)) {
+                            return $access['message'] ?: 'این افزونه در پلن شما فعال نیست.';
+                        }
+                    }
+                }
+            } catch (\Throwable) {
+            }
+        }
+
         if ($item['type'] === 'external') {
             return self::externalUrlError((string) $item['url']);
         }

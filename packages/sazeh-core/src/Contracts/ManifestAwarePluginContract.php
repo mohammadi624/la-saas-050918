@@ -3,7 +3,12 @@
 namespace Sazeh\Core\Contracts;
 
 /**
- * قرارداد تکمیلی مانیفست استاندارد افزونه‌ها (نسخه، حداقل نسخه هسته، وابستگی‌ها، جداول، مجوزها و منوها).
+ * قرارداد تکمیلی مانیفست استاندارد افزونه‌ها:
+ *  - مشخصات هویت و دسته‌بندی (id, name, description, icon, category, composer_package)
+ *  - دیتابیس مجزا یا پیش‌فرض (connection)
+ *  - نسخه و پیش‌نیازها (version, min_core_version, dependencies)
+ *  - جداول، مایگریشن‌ها، مجوزها و منوهای زیرگروه پلاگین‌ها (tables, migrations, permissions, menus)
+ *
  * افزونه‌های قدیمی همچنان می‌توانند فقط DomainPluginContract را پیاده‌سازی کنند.
  */
 interface ManifestAwarePluginContract extends DomainPluginContract
@@ -13,7 +18,7 @@ interface ManifestAwarePluginContract extends DomainPluginContract
     public function minCoreVersion(): string;
 
     /**
-     * کلید افزونه‌های پیش‌نیاز؛ مثال: ['crm'] یا ['crm' => '>=1.0.0']
+     * کلید افزونه‌های دامنه پیش‌نیاز (نام ماژول‌های هسته نباید اینجا باشد)؛ مثال: ['crm'] یا []
      *
      * @return array<int|string, string>
      */

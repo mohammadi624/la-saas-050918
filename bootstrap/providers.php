@@ -1,7 +1,7 @@
 <?php
 
-use App\Providers\AppServiceProvider;
-
 return [
-    AppServiceProvider::class,
+    App\Providers\AppServiceProvider::class,
+    Sazeh\Core\SazehServiceProvider::class,
+    Saas\PlatformConfig\PlatformConfigServiceProvider::class,
 ];

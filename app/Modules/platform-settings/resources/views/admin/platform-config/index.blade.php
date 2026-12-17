@@ -1364,6 +1364,15 @@
                                     مرکز پشتیبان‌گیری کامل
                                 </a>
                             @endif
+                            @if($groupKey === 'landing')
+                                <a href="{{ \Illuminate\Support\Facades\Route::has('sazeh.landing.preview') ? route('sazeh.landing.preview') : url('/') }}"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   class="pc-btn pc-btn-primary"
+                                   style="text-decoration:none;background:#0369a1;">
+                                    مشاهده صفحه معرفی
+                                </a>
+                            @endif
                             <button type="button"
                                     class="pc-btn pc-btn-warn"
                                     data-confirm="آیا از بازنشانی تنظیمات این بخش به حالت پیش‌فرض مطمئن هستید؟" data-submit-form="pc-reset-{{ $groupKey }}">
@@ -1376,6 +1385,14 @@
                     </div>
 
                     <div class="pc-card-body">
+                        @if($groupKey === 'landing')
+                            <div style="margin-bottom:16px;padding:12px 16px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;font-size:12.5px;line-height:1.85;color:#334155;">
+                                <strong>راهنمای تغییر فایل بخش میانی:</strong>
+                                هدر صفحه (آیکن آدمک ورود) و فوتر (اطلاعات تماس مالک و پیام‌رسان‌های بله، تلگرام، ایتا، روبیکا و...) همیشه ثابت و متصل به تنظیمات زیر هستند.
+                                برای تغییر بخش میانی، می‌توانید یکی از فایل‌های آماده پوشه <code dir="ltr">resources/views/landing/</code> را انتخاب یا مستقیم ویرایش کنید، فایل <code dir="ltr">.blade.php</code> / <code dir="ltr">.html</code> جدیدی در همان پوشه بگذارید، یا از فیلد آپلود زیر یک فایل <code dir="ltr">.html</code> بارگذاری کنید.
+                                نشانی پیش‌نمایش مستقیم: <a href="{{ url('/intro') }}" target="_blank" rel="noopener noreferrer" dir="ltr" style="color:#0369a1;font-weight:700;">/intro</a>
+                            </div>
+                        @endif
                         @if(!empty($group['fields']))
                             <div class="pc-fields-grid">
                                 @foreach($group['fields'] as $fieldKey => $meta)
@@ -1419,8 +1436,22 @@
                                         @elseif($type === 'textarea')
                                             <textarea name="settings[{{ $fieldKey }}]"
                                                       id="{{ $inputId }}"
-                                                      rows="2"
+                                                      rows="{{ !empty($meta['code']) ? 7 : 2 }}"
+                                                      @if(!empty($meta['code'])) dir="ltr" style="font-family:ui-monospace,Consolas,monospace;font-size:12.5px;" @endif
                                                       class="pc-textarea">{{ is_array($val) ? json_encode($val, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT) : $val }}</textarea>
+                                        @elseif($type === 'html_file')
+                                            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
+                                                <label class="pc-file-label" style="cursor:pointer;">
+                                                    <span>انتخاب فایل HTML (.html / .htm)</span>
+                                                    <input type="file"
+                                                           name="uploads[{{ $fieldKey }}]"
+                                                           id="{{ $inputId }}"
+                                                           accept=".html,.htm,text/html">
+                                                </label>
+                                                @if(is_string($val) && trim($val) !== '')
+                                                    <span style="font-size:12px;color:#475569;" dir="ltr">آخرین فایل آپلودشده: <code>{{ $val }}</code></span>
+                                                @endif
+                                            </div>
                                         @elseif($type === 'password')
                                             <div class="pc-password-wrap">
                                                 <input type="password"

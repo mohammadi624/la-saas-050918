@@ -352,7 +352,35 @@ final class SubscriptionCheckoutService
         ];
     }
 
-    private function activateWorkspacePlan(PanelOrder $order, PanelTransaction $transaction, string $refId, array $raw = []): void
+    public function activatePaidOrderViaContract(PanelOrder $order, string $gatewayDriver, string $referenceId, int $paidAmountMinor): void
+    {
+        if ($order->status === 'paid') {
+            return;
+        }
+
+        $transaction = PanelTransaction::query()
+            ->where('order_id', $order->getKey())
+            ->where('status', 'pending')
+            ->latest('id')
+            ->first();
+
+        if (! $transaction) {
+            $transaction = PanelTransaction::create([
+                'order_id' => $order->getKey(),
+                'workspace_id' => (int) ($order->workspace_id ?? 0),
+                'user_id' => (int) ($order->user_id ?? 0),
+                'gateway' => $gatewayDriver,
+                'amount' => max(0, $paidAmountMinor),
+                'status' => 'verified',
+                'ref_id' => $referenceId,
+                'paid_at' => now(),
+            ]);
+        }
+
+        $this->activateWorkspacePlan($order, $transaction, $referenceId, ['source' => 'PayableContract'], true);
+    }
+
+    public function activateWorkspacePlan(PanelOrder $order, PanelTransaction $transaction, string $refId, array $raw = [], bool $skipCouponAndCommission = false): void
     {
         $order->loadMissing('panel');
         $capacity = $order->capacitySummary();
@@ -466,6 +494,14 @@ final class SubscriptionCheckoutService
                         ]
                     );
                 }
+
+                $targetCorePlanId = (int) ($order->core_plan_id ?: ($order->panel?->core_plan_id ?? 0));
+                if ($targetCorePlanId > 0 && class_exists(PlanSynchronizer::class)) {
+                    app(PlanSynchronizer::class)->syncWorkspacePluginFeaturesForWorkspace(
+                        (int) $order->workspace_id,
+                        $targetCorePlanId
+                    );
+                }
             }
 
             if (Schema::hasTable('ps_subscriptions')) {
@@ -504,24 +540,29 @@ final class SubscriptionCheckoutService
             if (class_exists(\Sazeh\Core\Billing\EntitlementService::class) && app()->bound(\Sazeh\Core\Billing\EntitlementService::class)) {
                 app(\Sazeh\Core\Billing\EntitlementService::class)->flushCache((int) $order->workspace_id);
             }
-            $metaOrd = is_array($order->meta) ? $order->meta : [];
-            $usedCode = trim((string) ($metaOrd['promo_code'] ?? ''));
-            $usedDiscount = (int) ($metaOrd['promo_discount_amount'] ?? 0);
-            if ($usedCode !== '' && $usedDiscount > 0) {
-                $this->couponService()?->redeem(
-                    $usedCode,
-                    $usedDiscount,
-                    (string) ($order->invoice_number ?: ('ORD-' . $order->getKey())),
-                    $order->user_id ? (int) $order->user_id : null,
-                    $order->workspace_id ? (int) $order->workspace_id : null,
-                    isset($metaOrd['promo_source']) ? (string) $metaOrd['promo_source'] : null
-                );
+            if (class_exists(\Sazeh\Core\Tenancy\SubscriptionAccessService::class)) {
+                app(\Sazeh\Core\Tenancy\SubscriptionAccessService::class)->flushCache((int) $order->workspace_id);
+            }
+            if (! $skipCouponAndCommission) {
+                $metaOrd = is_array($order->meta) ? $order->meta : [];
+                $usedCode = trim((string) ($metaOrd['promo_code'] ?? ''));
+                $usedDiscount = (int) ($metaOrd['promo_discount_amount'] ?? 0);
+                if ($usedCode !== '' && $usedDiscount > 0) {
+                    $this->couponService()?->redeem(
+                        $usedCode,
+                        $usedDiscount,
+                        (string) ($order->invoice_number ?: ('ORD-' . $order->getKey())),
+                        $order->user_id ? (int) $order->user_id : null,
+                        $order->workspace_id ? (int) $order->workspace_id : null,
+                        isset($metaOrd['promo_source']) ? (string) $metaOrd['promo_source'] : null
+                    );
+                }
             }
         } catch (\Throwable) {
         }
 
         // محاسبه و ثبت خودکار پورسانت معرف پس از پرداخت موفق سفارش پنل
-        if ((int) $order->total_amount > 0 && (int) $order->user_id > 0) {
+        if (! $skipCouponAndCommission && (int) $order->total_amount > 0 && (int) $order->user_id > 0) {
             try {
                 $walletService = app()->bound(\Sazeh\Core\Contracts\WalletReferralContract::class)
                     ? app(\Sazeh\Core\Contracts\WalletReferralContract::class)
@@ -546,6 +587,10 @@ final class SubscriptionCheckoutService
                         $payableType,
                         $isFirstPaidOrder
                     );
+                    $holdDays = max(0, (int) $this->settings->get('wallet_referral', 'referral_hold_days', 0));
+                    if ($holdDays <= 0 && method_exists($walletService, 'releasePendingByReference')) {
+                        $walletService->releasePendingByReference($referenceCode);
+                    }
                 }
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning('Referral commission attribution failed: ' . $e->getMessage(), [
@@ -588,10 +633,21 @@ final class SubscriptionCheckoutService
 
         $usedUsers = null;
         if ($workspaceId > 0) {
-            foreach (['core_workspace_user', 'core_workspace_members', 'workspace_users'] as $memberTable) {
-                if (Schema::hasTable($memberTable) && Schema::hasColumn($memberTable, 'workspace_id')) {
-                    $usedUsers = (int) DB::table($memberTable)->where('workspace_id', $workspaceId)->count();
-                    break;
+            if (Schema::hasTable('core_memberships') && Schema::hasColumn('core_memberships', 'workspace_id')) {
+                $mq = DB::table('core_memberships')->where('workspace_id', $workspaceId);
+                if (Schema::hasColumn('core_memberships', 'deleted_at')) {
+                    $mq->whereNull('deleted_at');
+                }
+                if (Schema::hasColumn('core_memberships', 'status')) {
+                    $mq->where('status', 'active');
+                }
+                $usedUsers = (int) $mq->count();
+            } else {
+                foreach (['core_workspace_user', 'core_workspace_members', 'workspace_users'] as $memberTable) {
+                    if (Schema::hasTable($memberTable) && Schema::hasColumn($memberTable, 'workspace_id')) {
+                        $usedUsers = (int) DB::table($memberTable)->where('workspace_id', $workspaceId)->count();
+                        break;
+                    }
                 }
             }
         }

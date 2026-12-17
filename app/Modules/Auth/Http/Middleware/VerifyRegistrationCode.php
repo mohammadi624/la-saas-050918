@@ -44,13 +44,24 @@ class VerifyRegistrationCode
             $isPublicCustomerReg = true;
         }
 
-        $rawMobile = (string) (
-            $request->input($mobileField)
-            ?? $request->input('mobile')
-            ?? $request->input('phone_number')
-            ?? $request->input('cellphone')
-            ?? ''
-        );
+        $rawMobile = '';
+        foreach (array_values(array_unique([$mobileField, 'mobile', 'phone_number', 'cellphone', 'phone'])) as $candidateField) {
+            if (!is_string($candidateField) || $candidateField === '') {
+                continue;
+            }
+            $candidateVal = trim((string) $request->input($candidateField, ''));
+            if ($candidateVal === '') {
+                continue;
+            }
+            if ($candidateField === 'phone' && $mobileField !== 'phone') {
+                $digitsCheck = preg_replace('/[^0-9]/', '', SazehAuthBridge::normalizeDigits($candidateVal)) ?? '';
+                if (!preg_match('/^(?:98|0)?9\d{9}$/', $digitsCheck)) {
+                    continue;
+                }
+            }
+            $rawMobile = $candidateVal;
+            break;
+        }
 
         $normalizedMobile = RegistrationVerificationController::normalizeMobile($rawMobile);
         if ($normalizedMobile !== '') {
@@ -251,6 +262,89 @@ class VerifyRegistrationCode
             $request->merge($merges);
         }
 
+        if ($isPublicCustomerReg
+            && class_exists(\App\Modules\PublicCustomer\Services\PublicCustomerService::class)
+            && app()->bound(\App\Modules\PublicCustomer\Services\PublicCustomerService::class)
+        ) {
+            /** @var \App\Modules\PublicCustomer\Services\PublicCustomerService $customerSvc */
+            $customerSvc = app(\App\Modules\PublicCustomer\Services\PublicCustomerService::class);
+            if ($customerSvc->isPublicCustomerEnabled()) {
+                $fullName = trim((string) $request->input($nameField, ''));
+                $firstNameVal = trim((string) $request->input('first_name', ''));
+                $lastNameVal = trim((string) $request->input('last_name', ''));
+                if ($firstNameVal === '' && $fullName !== '') {
+                    $nameParts = preg_split('/\s+/', $fullName, 2) ?: [];
+                    $firstNameVal = $nameParts[0] ?? $fullName;
+                    if ($lastNameVal === '') {
+                        $lastNameVal = $nameParts[1] ?? '';
+                    }
+                }
+
+                $submittedEmailVal = trim((string) $request->input('email', ''));
+                $customerPayload = [
+                    'name' => $fullName !== '' ? $fullName : 'کاربر جدید',
+                    'first_name' => $firstNameVal,
+                    'last_name' => $lastNameVal,
+                    'username' => trim((string) $request->input('username', '')),
+                    'national_code' => trim((string) $request->input('national_code', '')),
+                    'phone' => trim((string) $request->input('phone', '')),
+                    'address' => trim((string) $request->input('address', '')),
+                    'mobile' => $normalizedMobile !== '' ? $normalizedMobile : null,
+                    'email' => $submittedEmailVal !== '' ? $submittedEmailVal : null,
+                    'password' => (string) $request->input('password', ''),
+                ];
+
+                $refCodeForCustomer = $rawRefCode !== ''
+                    ? $rawRefCode
+                    : ($request->hasSession() ? strtoupper(trim((string) $request->session()->get('sazeh_referral_code', ''))) : '');
+
+                try {
+                    $user = $customerSvc->registerCustomer(
+                        $customerPayload,
+                        $refCodeForCustomer !== '' ? $refCodeForCustomer : null,
+                        $shouldVerifyMobileOtp
+                    );
+                } catch (\Sazeh\Core\Exceptions\SazehException $e) {
+                    if ($request->expectsJson()) {
+                        return response()->json([
+                            'ok' => false,
+                            'message' => $e->getMessage(),
+                            'errors' => ['form' => [$e->getMessage()]],
+                        ], 422);
+                    }
+
+                    return back()
+                        ->withInput($request->except(['password', 'password_confirmation', 'captcha_code']))
+                        ->withErrors(['form' => $e->getMessage()]);
+                }
+
+                if ($normalizedMobile !== '') {
+                    RegistrationVerificationController::forgetCode($normalizedMobile);
+                }
+                if ($request->hasSession()) {
+                    $request->session()->forget('sazeh_referral_code');
+                }
+
+                Auth::login($user);
+                if ($request->hasSession()) {
+                    $request->session()->regenerate();
+                }
+
+                $redirectTo = \Illuminate\Support\Facades\Route::has('customer.dashboard')
+                    ? route('customer.dashboard')
+                    : url('/customer');
+
+                if ($request->expectsJson()) {
+                    return response()->json([
+                        'ok' => true,
+                        'redirect_url' => $redirectTo,
+                    ]);
+                }
+
+                return redirect()->to($redirectTo);
+            }
+        }
+
         $response = $next($request);
 
         try {
@@ -277,6 +371,22 @@ class VerifyRegistrationCode
                     if (!empty($extraCols)) {
                         $extraCols['updated_at'] = now();
                         DB::table('users')->where('id', Auth::id())->update($extraCols);
+                    }
+                    $refToBind = $rawRefCode !== ''
+                        ? $rawRefCode
+                        : ($request->hasSession() ? strtoupper(trim((string) $request->session()->get('sazeh_referral_code', ''))) : '');
+                    if ($refToBind !== ''
+                        && class_exists(\Sazeh\Core\Services\WalletReferralService::class)
+                        && app()->bound(\Sazeh\Core\Contracts\WalletReferralContract::class)
+                    ) {
+                        try {
+                            app(\Sazeh\Core\Contracts\WalletReferralContract::class)
+                                ->bindReferrerForNewUser((int) Auth::id(), $refToBind);
+                            if ($request->hasSession()) {
+                                $request->session()->forget('sazeh_referral_code');
+                            }
+                        } catch (\Throwable) {
+                        }
                     }
                 }
             }

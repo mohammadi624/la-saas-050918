@@ -40,11 +40,6 @@
         .lbl { display: block; font-size: 12.5px; font-weight: 700; color: #334155; margin-bottom: 5px; }
         .inp { width: 100%; border: 1px solid #cbd5e1; border-radius: 11px; padding: 9.5px 12px; font-family: inherit; font-size: 14px; }
         .inp:focus { outline: 2px solid color-mix(in srgb, var(--pri) 20%, transparent); border-color: var(--pri); }
-        .hidden { display: none !important; }
-        .input-wrap { position: relative; display: flex; align-items: center; }
-        .inp.has-eye { padding-left: 42px; }
-        .eye-btn { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: #64748b; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-        .eye-btn:hover { background: #f1f5f9; color: #0f172a; }
         .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
         .otp-row { display: flex; gap: 8px; }
         .btn-send { white-space: nowrap; border: 1px solid var(--pri); background: #fff; color: var(--pri); border-radius: 11px; padding: 0 13px; font-family: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
@@ -93,23 +88,11 @@
         <div class="row2">
             <div class="field">
                 <label class="lbl" for="cr_pass">رمز عبور (اختیاری، حداقل {{ $passwordMin }} کاراکتر)</label>
-                <div class="input-wrap">
-                    <input id="cr_pass" type="password" name="password" dir="ltr" minlength="{{ $passwordMin }}" placeholder="••••••••" class="inp has-eye">
-                    <button type="button" class="eye-btn js-eye-toggle" data-target="cr_pass" aria-label="نمایش رمز عبور" title="نمایش رمز عبور">
-                        <svg class="eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                        <svg class="eye-closed hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
-                    </button>
-                </div>
+                <input id="cr_pass" type="password" name="password" dir="ltr" minlength="{{ $passwordMin }}" placeholder="••••••••" class="inp">
             </div>
             <div class="field">
                 <label class="lbl" for="cr_pass_conf">تکرار رمز عبور</label>
-                <div class="input-wrap">
-                    <input id="cr_pass_conf" type="password" name="password_confirmation" dir="ltr" minlength="{{ $passwordMin }}" placeholder="••••••••" class="inp has-eye">
-                    <button type="button" class="eye-btn js-eye-toggle" data-target="cr_pass_conf" aria-label="نمایش تکرار رمز عبور" title="نمایش رمز عبور">
-                        <svg class="eye-open" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                        <svg class="eye-closed hidden" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>
-                    </button>
-                </div>
+                <input id="cr_pass_conf" type="password" name="password_confirmation" dir="ltr" minlength="{{ $passwordMin }}" placeholder="••••••••" class="inp">
             </div>
         </div>
 
@@ -145,17 +128,6 @@
 </div>
 <script>
 (function () {
-    document.querySelectorAll('.js-eye-toggle').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            var target = document.getElementById(btn.getAttribute('data-target'));
-            if (!target) return;
-            var showing = target.type === 'text';
-            target.type = showing ? 'password' : 'text';
-            var o = btn.querySelector('.eye-open');
-            var c = btn.querySelector('.eye-closed');
-            if (o && c) { o.classList.toggle('hidden', !showing); c.classList.toggle('hidden', showing); }
-        });
-    });
     function normDigits(s) {
         return String(s || '').replace(/[۰-۹]/g, d => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g, d => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
     }

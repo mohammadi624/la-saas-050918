@@ -14,7 +14,7 @@ class MenuItem extends Model
 
     protected $table = 'core_menu_items';
 
-    protected $fillable = ['panel', 'key', 'parent_id', 'title', 'icon', 'type', 'route', 'url', 'html_page_id', 'permission', 'new_tab', 'is_active', 'sort', 'module'];
+    protected $fillable = ['panel', 'key', 'parent_id', 'title', 'icon', 'type', 'route', 'url', 'html_page_id', 'permission', 'new_tab', 'is_active', 'sort', 'module', 'plugin_key'];
 
     protected $casts = ['new_tab' => 'bool', 'is_active' => 'bool', 'is_system' => 'bool'];
 

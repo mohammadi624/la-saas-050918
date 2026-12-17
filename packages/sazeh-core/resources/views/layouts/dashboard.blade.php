@@ -35,6 +35,19 @@
     $panelSidebar = $resolveHex($roleCfg['sidebar'] ?? ($pcfg['sidebar'] ?? null), $defaultSideHex);
     try {
         static $sazehGeneralColorRows = null;
+        $sazehIsUnitTest = app()->runningUnitTests();
+        if ($sazehIsUnitTest) {
+            $sazehGeneralColorRows = null;
+        }
+        if ($sazehGeneralColorRows === null && !$sazehIsUnitTest) {
+            try {
+                $cachedThemeRows = \Illuminate\Support\Facades\Cache::get('sazeh:ui_theme_rows:v1');
+                if (is_array($cachedThemeRows)) {
+                    $sazehGeneralColorRows = $cachedThemeRows;
+                }
+            } catch (\Throwable) {
+            }
+        }
         if ($sazehGeneralColorRows === null && \Illuminate\Support\Facades\Schema::hasTable('platform_settings')) {
             $sazehGeneralColorRows = \Illuminate\Support\Facades\DB::table('platform_settings')
                 ->where('scope', 'platform')
@@ -54,6 +67,12 @@
                 ])
                 ->pluck('setting_value', 'setting_key')
                 ->all();
+            if (!$sazehIsUnitTest) {
+                try {
+                    \Illuminate\Support\Facades\Cache::put('sazeh:ui_theme_rows:v1', $sazehGeneralColorRows, 300);
+                } catch (\Throwable) {
+                }
+            }
         }
         if (is_array($sazehGeneralColorRows)) {
             if ($roleThemeKey === 'buyer') {
@@ -160,21 +179,60 @@
     $sazehWalletEnabled = true;
     $sazehPendingPayoutsCount = 0;
     try {
-        if (\Illuminate\Support\Facades\Schema::hasTable('platform_settings')) {
+        $sazehDashUseCache = !app()->runningUnitTests();
+        $rawWalletEnabled = null;
+        $walletCacheHit = false;
+        if ($sazehDashUseCache) {
+            try {
+                $cachedWallet = \Illuminate\Support\Facades\Cache::get('sazeh:dash_wallet_enabled:v1');
+                if ($cachedWallet !== null) {
+                    $walletCacheHit = true;
+                    $rawWalletEnabled = $cachedWallet === '__null__' ? null : $cachedWallet;
+                }
+            } catch (\Throwable) {
+            }
+        }
+        if (!$walletCacheHit && \Illuminate\Support\Facades\Schema::hasTable('platform_settings')) {
             $rawWalletEnabled = \Illuminate\Support\Facades\DB::table('platform_settings')
                 ->where('scope', 'platform')
                 ->whereNull('scope_id')
                 ->where('group_name', 'wallet_referral')
                 ->where('setting_key', 'wallet_enabled')
                 ->value('setting_value');
-            if ($rawWalletEnabled !== null) {
-                $sazehWalletEnabled = filter_var($rawWalletEnabled, FILTER_VALIDATE_BOOLEAN);
+            if ($sazehDashUseCache) {
+                try {
+                    \Illuminate\Support\Facades\Cache::put('sazeh:dash_wallet_enabled:v1', $rawWalletEnabled === null ? '__null__' : $rawWalletEnabled, 300);
+                } catch (\Throwable) {
+                }
             }
         }
-        if ($panel === 'platform' && \Illuminate\Support\Facades\Schema::hasTable('core_payout_requests')) {
-            $sazehPendingPayoutsCount = (int) \Illuminate\Support\Facades\DB::table('core_payout_requests')
-                ->where('status', 'pending')
-                ->count();
+        if ($rawWalletEnabled !== null) {
+            $sazehWalletEnabled = filter_var($rawWalletEnabled, FILTER_VALIDATE_BOOLEAN);
+        }
+
+        if ($panel === 'platform') {
+            $payoutCacheHit = false;
+            if ($sazehDashUseCache) {
+                try {
+                    $cachedPayouts = \Illuminate\Support\Facades\Cache::get('sazeh:dash_pending_payouts:v1');
+                    if (is_int($cachedPayouts) || (is_string($cachedPayouts) && ctype_digit($cachedPayouts))) {
+                        $sazehPendingPayoutsCount = (int) $cachedPayouts;
+                        $payoutCacheHit = true;
+                    }
+                } catch (\Throwable) {
+                }
+            }
+            if (!$payoutCacheHit && \Illuminate\Support\Facades\Schema::hasTable('core_payout_requests')) {
+                $sazehPendingPayoutsCount = (int) \Illuminate\Support\Facades\DB::table('core_payout_requests')
+                    ->where('status', 'pending')
+                    ->count();
+                if ($sazehDashUseCache) {
+                    try {
+                        \Illuminate\Support\Facades\Cache::put('sazeh:dash_pending_payouts:v1', $sazehPendingPayoutsCount, 60);
+                    } catch (\Throwable) {
+                    }
+                }
+            }
         }
     } catch (\Throwable) {
     }
@@ -213,11 +271,47 @@
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="robots" content="noindex, nofollow">
 <title>@yield('title', 'داشبورد') — {{ config('app.name') }}</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/sahel-font@v3.4.0/dist/font-face.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/shabnam-font@v5.0.1/dist/font-face.css">
+@php
+    $sazehFontCdnMap = [
+        'vazirmatn' => 'https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css',
+        'sahel' => 'https://cdn.jsdelivr.net/gh/rastikerdar/sahel-font@v3.4.0/dist/font-face.css',
+        'shabnam' => 'https://cdn.jsdelivr.net/gh/rastikerdar/shabnam-font@v5.0.1/dist/font-face.css',
+    ];
+    $sazehFontUrls = [];
+    foreach ($sazehFontCdnMap as $fk => $cdnUrl) {
+        $localRel = 'fonts/' . $fk . '/font-face.css';
+        $sazehFontUrls[$fk] = is_file(public_path($localRel)) ? asset($localRel) : $cdnUrl;
+    }
+    $sazehLoadAllFonts = request()->routeIs('admin.platform-config.*');
+    $sazehInitialFonts = $sazehLoadAllFonts ? ['vazirmatn', 'sahel', 'shabnam'] : [$sazehUiFont];
+    $sazehUsesFontCdn = false;
+    foreach ($sazehInitialFonts as $fk) {
+        if (str_starts_with($sazehFontUrls[$fk] ?? '', 'https://cdn.jsdelivr.net/')) {
+            $sazehUsesFontCdn = true;
+            break;
+        }
+    }
+@endphp
+@if($sazehUsesFontCdn)
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+@endif
+@foreach($sazehInitialFonts as $fk)
+<link rel="stylesheet" data-sazeh-font="{{ $fk }}" href="{{ $sazehFontUrls[$fk] }}">
+@endforeach
 @include('sazeh::partials.styles', ['color' => $panelColor, 'sidebar' => $panelSidebar, 'panel' => $panel, 'uiFont' => $sazehUiFont, 'uiFontSizes' => $sazehUiFontSizes])
 <script>
+window.__sazehFontUrls = @json($sazehFontUrls);
+window.__sazehLoadFont = function(f){
+    try{
+        if(!f || !window.__sazehFontUrls || !window.__sazehFontUrls[f]) return;
+        if(document.querySelector('link[data-sazeh-font="' + f + '"]')) return;
+        var l = document.createElement('link');
+        l.rel = 'stylesheet';
+        l.setAttribute('data-sazeh-font', f);
+        l.href = window.__sazehFontUrls[f];
+        document.head.appendChild(l);
+    }catch(e){}
+};
 (function(){
     try{
         var k = "sazeh_user_typo_v1_" + {{ $sazehUserId }};
@@ -231,6 +325,7 @@
             shabnam: "'Shabnam', 'Vazirmatn', Tahoma, system-ui, sans-serif"
         };
         if(p.font && stacks[p.font]){
+            window.__sazehLoadFont(p.font);
             document.documentElement.style.setProperty("--font-ui", stacks[p.font]);
         }
         if(p.sizes && typeof p.sizes === "object"){
@@ -276,7 +371,21 @@
         @php
             $managedMenuRoutes = [];
             try {
-                if (\Illuminate\Support\Facades\Schema::hasTable('core_menu_items')) {
+                $menuRoutesCacheKey = 'sazeh:dash_menu_flags_v1_' . $panel . '_routes';
+                $menuRoutesUseCache = !app()->runningUnitTests();
+                $cachedManaged = null;
+                if ($menuRoutesUseCache) {
+                    try {
+                        $tmpManaged = \Illuminate\Support\Facades\Cache::get($menuRoutesCacheKey);
+                        if (is_array($tmpManaged)) {
+                            $cachedManaged = $tmpManaged;
+                        }
+                    } catch (\Throwable) {
+                    }
+                }
+                if ($cachedManaged !== null) {
+                    $managedMenuRoutes = $cachedManaged;
+                } elseif (\Illuminate\Support\Facades\Schema::hasTable('core_menu_items')) {
                     $managedMenuRoutes = array_flip(
                         \Illuminate\Support\Facades\DB::table('core_menu_items')
                             ->where('panel', $panel)
@@ -291,6 +400,12 @@
                             ->pluck('route')
                             ->all()
                     );
+                    if ($menuRoutesUseCache) {
+                        try {
+                            \Illuminate\Support\Facades\Cache::put($menuRoutesCacheKey, $managedMenuRoutes, 300);
+                        } catch (\Throwable) {
+                        }
+                    }
                 }
             } catch (\Throwable) {
             }
@@ -313,9 +428,52 @@
                 && \Illuminate\Support\Facades\Route::has('admin.public-customers.index')
                 && !isset($sazehMenuRoutes['admin.public-customers.index'])
                 && !isset($managedMenuRoutes['admin.public-customers.index']);
+            $isDatabasesDisabled = false;
+            try {
+                if ($panel === 'platform') {
+                    $dbFlagUseCache = !app()->runningUnitTests();
+                    $dbFlagHit = false;
+                    if ($dbFlagUseCache) {
+                        try {
+                            $cachedDbFlag = \Illuminate\Support\Facades\Cache::get('sazeh:dash_menu_flags_v1_platform');
+                            if (is_bool($cachedDbFlag)) {
+                                $isDatabasesDisabled = $cachedDbFlag;
+                                $dbFlagHit = true;
+                            }
+                        } catch (\Throwable) {
+                        }
+                    }
+                    if (!$dbFlagHit && \Illuminate\Support\Facades\Schema::hasTable('core_menu_items')) {
+                        $dbMenuRow = \Illuminate\Support\Facades\DB::table('core_menu_items')
+                            ->where('panel', 'platform')
+                            ->where('route', 'admin.databases.index')
+                            ->first(['is_active', 'deleted_at']);
+                        if ($dbMenuRow && ($dbMenuRow->deleted_at !== null || (int) $dbMenuRow->is_active === 0)) {
+                            $isDatabasesDisabled = true;
+                        }
+                        if ($dbFlagUseCache) {
+                            try {
+                                \Illuminate\Support\Facades\Cache::put('sazeh:dash_menu_flags_v1_platform', $isDatabasesDisabled, 300);
+                            } catch (\Throwable) {
+                            }
+                        }
+                    }
+                }
+            } catch (\Throwable) {
+            }
+            $showAdminDatabasesLink = $canSeeWalletReports
+                && \Illuminate\Support\Facades\Route::has('admin.databases.index')
+                && !isset($sazehMenuRoutes['admin.databases.index'])
+                && !$isDatabasesDisabled;
         @endphp
-        @if ($showWalletLink || $showWalletReportsLink || $showCustomerBackupLink || $showAdminBackupLink || $showAdminPublicCustomersLink)
+        @if ($showAdminDatabasesLink || $showWalletLink || $showWalletReportsLink || $showCustomerBackupLink || $showAdminBackupLink || $showAdminPublicCustomersLink)
             <div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.08)">
+                @if ($showAdminDatabasesLink)
+                    <a class="mi {{ request()->routeIs('admin.databases.*') ? 'on' : '' }}" href="{{ route('admin.databases.index') }}" title="مدیریت دیتابیس‌ها">
+                        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>
+                        <span>مدیریت دیتابیس‌ها</span>
+                    </a>
+                @endif
                 @if ($showWalletLink)
                     <a class="mi {{ request()->routeIs('sazeh.wallet.*') ? 'on' : '' }}" href="{{ route('sazeh.wallet.index') }}" title="کیف پول و معرف">
                         <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
@@ -760,6 +918,9 @@
         function syncTypoUI() {
             var prefs = readPrefs();
             var activeFont = prefs.font && fontStacks[prefs.font] ? prefs.font : siteDefaults.font;
+            if (window.__sazehLoadFont) {
+                window.__sazehLoadFont(activeFont);
+            }
             document.documentElement.style.setProperty('--font-ui', fontStacks[activeFont] || fontStacks.vazirmatn);
 
             typoPop.querySelectorAll('.js-typo-font').forEach(function (btn) {

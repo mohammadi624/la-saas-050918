@@ -43,5 +43,6 @@ Route::prefix(config('sazeh.panels.platform.prefix', 'admin') . '/backups')
                 ->name('stored.delete');
             Route::post('/cleanup', [AdminBackupController::class, 'cleanupExpired'])->name('cleanup');
             Route::post('/restore', [AdminBackupController::class, 'restore'])->name('restore');
+            Route::post('/restore-plugin', [AdminBackupController::class, 'restorePlugin'])->name('restore.plugin');
         });
     });

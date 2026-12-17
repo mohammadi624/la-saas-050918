@@ -94,6 +94,7 @@ final class BackupService
             'include_code' => $includeCode,
             'free_space_mb' => $freeMb,
             'storage_dir' => $this->storageDir(),
+            'dedicated_plugin_dbs' => $this->listDedicatedPluginDatabases(),
         ];
     }
 
@@ -102,9 +103,83 @@ final class BackupService
      *
      * @return list<string>
      */
-    public function listDatabaseTables(): array
+    private function resolvePluginDatabaseManager(): ?\Sazeh\Core\Plugins\PluginDatabaseManager
     {
-        $conn = DB::connection();
+        if (!class_exists(\Sazeh\Core\Plugins\PluginDatabaseManager::class)) {
+            return null;
+        }
+        try {
+            if (app()->bound(\Sazeh\Core\Plugins\PluginDatabaseManager::class)) {
+                return app(\Sazeh\Core\Plugins\PluginDatabaseManager::class);
+            }
+            return new \Sazeh\Core\Plugins\PluginDatabaseManager();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function schemaBuilder(?string $connection = null): \Illuminate\Database\Schema\Builder
+    {
+        return $connection !== null
+            ? Schema::connection($connection)
+            : Schema::connection(DB::getDefaultConnection());
+    }
+
+    /**
+     * فهرست دیتابیس‌های اختصاصی ثبت‌شده برای پلاگین‌ها (بدون افشای نام کاربری یا رمز عبور)
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listDedicatedPluginDatabases(): array
+    {
+        $mgr = $this->resolvePluginDatabaseManager();
+        if ($mgr === null) {
+            return [];
+        }
+
+        try {
+            $mgr->registerAllConnections();
+            $keys = $mgr->listAllStoredKeys();
+        } catch (\Throwable) {
+            return [];
+        }
+
+        $items = [];
+        foreach ($keys as $rawKey) {
+            $key = strtolower(trim((string) $rawKey));
+            if (!preg_match('/^[a-z][a-z0-9_]{0,63}$/', $key)) {
+                continue;
+            }
+            try {
+                $cfg = $mgr->getPublicConfig($key);
+            } catch (\Throwable) {
+                continue;
+            }
+            if (empty($cfg['is_dedicated'])) {
+                continue;
+            }
+            $driver = (string) ($cfg['driver'] ?? 'mysql');
+            $items[] = [
+                'key' => $key,
+                'connection' => (string) ($cfg['connection_name'] ?? ('plugin_' . $key)),
+                'driver' => $driver,
+                'database' => $driver === 'sqlite'
+                    ? basename((string) ($cfg['sqlite_path'] ?? ($key . '.sqlite')))
+                    : (string) ($cfg['database'] ?? ''),
+                'sqlite_path' => $driver === 'sqlite' ? (string) ($cfg['sqlite_path'] ?? '') : null,
+                'host' => $driver === 'sqlite' ? null : (string) ($cfg['host'] ?? ''),
+                'port' => $driver === 'sqlite' ? null : (int) ($cfg['port'] ?? 3306),
+            ];
+        }
+
+        usort($items, static fn (array $a, array $b): int => strcmp((string) $a['key'], (string) $b['key']));
+
+        return $items;
+    }
+
+    public function listDatabaseTables(?string $connection = null): array
+    {
+        $conn = $connection !== null ? DB::connection($connection) : DB::connection();
         $driver = $conn->getDriverName();
         $tables = [];
 
@@ -142,7 +217,8 @@ final class BackupService
         bool $includeFiles = true,
         bool $saveToArchive = false,
         ?int $actorId = null,
-        bool $includeCode = false
+        bool $includeCode = false,
+        bool $includePluginDbs = true
     ): array {
         @set_time_limit(0);
         $format = in_array($format, ['zip', 'sql', 'json'], true) ? $format : 'zip';
@@ -151,6 +227,8 @@ final class BackupService
         }
 
         $env = $this->environmentInfo();
+        $dedicatedPluginDbs = $includePluginDbs ? ($env['dedicated_plugin_dbs'] ?? []) : [];
+        $dedicatedKeys = array_values(array_map(static fn (array $d): string => (string) $d['key'], $dedicatedPluginDbs));
         $stamp = date('Ymd-His');
         $prefix = "sazeh-full-{$env['env_type']}-{$env['operating_mode']}-{$stamp}";
         $tables = $this->listDatabaseTables();
@@ -158,9 +236,13 @@ final class BackupService
         $tmpDir = $this->makeTempDir();
         $sqlPath = $tmpDir . DIRECTORY_SEPARATOR . 'database.sql';
         $jsonPath = $tmpDir . DIRECTORY_SEPARATOR . 'data.json';
+        $tempFilesToClean = [$sqlPath, $jsonPath];
+        $pluginDbManifest = [];
+        $backedUpPluginCount = 0;
+        $pluginTablesTotal = 0;
+        $pluginRowsTotal = 0;
 
-        $stats = $this->writeFullSqlFile($sqlPath, $tables, $env, $actorId);
-        $this->writeFullJsonFile($jsonPath, $tables, $env, $stats, $actorId);
+        $stats = $this->writeFullSqlFile($sqlPath, $tables, $env, $actorId, null, null, $dedicatedKeys);
 
         $targetDir = $saveToArchive ? $this->storageDir() : $tmpDir;
         $ext = $format;
@@ -170,12 +252,120 @@ final class BackupService
         if ($format === 'sql') {
             @copy($sqlPath, $finalPath);
         } elseif ($format === 'json') {
+            $extraPluginSpecs = [];
+            foreach ($dedicatedPluginDbs as $pdb) {
+                $pKey = (string) $pdb['key'];
+                $pConn = (string) $pdb['connection'];
+                try {
+                    $pTables = $this->listDatabaseTables($pConn);
+                    $extraPluginSpecs[$pKey] = [
+                        'key' => $pKey,
+                        'connection' => $pConn,
+                        'driver' => DB::connection($pConn)->getDriverName(),
+                        'database' => (string) ($pdb['database'] ?? ''),
+                        'tables' => $pTables,
+                    ];
+                    $pluginDbManifest[$pKey] = [
+                        'key' => $pKey,
+                        'connection' => $pConn,
+                        'driver' => $extraPluginSpecs[$pKey]['driver'],
+                        'database' => $extraPluginSpecs[$pKey]['database'],
+                        'status' => 'ok',
+                        'tables_count' => count($pTables),
+                    ];
+                    $backedUpPluginCount++;
+                    $pluginTablesTotal += count($pTables);
+                } catch (\Throwable $e) {
+                    $pluginDbManifest[$pKey] = [
+                        'key' => $pKey,
+                        'connection' => $pConn,
+                        'driver' => (string) ($pdb['driver'] ?? ''),
+                        'database' => (string) ($pdb['database'] ?? ''),
+                        'status' => 'error',
+                        'error' => mb_substr($e->getMessage(), 0, 240),
+                    ];
+                }
+            }
+            $this->writeFullJsonFile($jsonPath, $tables, $env, $stats, $actorId, null, null, $extraPluginSpecs);
             @copy($jsonPath, $finalPath);
         } else {
+            $this->writeFullJsonFile($jsonPath, $tables, $env, $stats, $actorId);
+
             $zip = new \ZipArchive();
             if ($zip->open($finalPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
                 $this->removeDir($tmpDir);
                 throw new \RuntimeException('امکان ایجاد فایل ZIP وجود ندارد.');
+            }
+
+            $pluginMgr = $this->resolvePluginDatabaseManager();
+            foreach ($dedicatedPluginDbs as $pdb) {
+                $pKey = (string) $pdb['key'];
+                $pConn = (string) $pdb['connection'];
+                $pSubDir = $tmpDir . DIRECTORY_SEPARATOR . 'pdb-' . $pKey;
+                @mkdir($pSubDir, 0755, true);
+                $pSqlPath = $pSubDir . DIRECTORY_SEPARATOR . 'database.sql';
+                $pJsonPath = $pSubDir . DIRECTORY_SEPARATOR . 'data.json';
+
+                try {
+                    $pDriver = DB::connection($pConn)->getDriverName();
+                    $pTables = $this->listDatabaseTables($pConn);
+                    $pEnv = array_merge($env, [
+                        'db_driver' => $pDriver,
+                        'db_name' => (string) ($pdb['database'] ?? $pKey),
+                    ]);
+                    $pStats = $this->writeFullSqlFile($pSqlPath, $pTables, $pEnv, $actorId, $pConn, $pKey);
+                    $this->writeFullJsonFile($pJsonPath, $pTables, $pEnv, $pStats, $actorId, $pConn, $pKey);
+
+                    $sqlEntry = "plugin-databases/{$pKey}/database.sql";
+                    $jsonEntry = "plugin-databases/{$pKey}/data.json";
+                    $zip->addFile($pSqlPath, $sqlEntry);
+                    $zip->addFile($pJsonPath, $jsonEntry);
+                    $tempFilesToClean[] = $pSqlPath;
+                    $tempFilesToClean[] = $pJsonPath;
+
+                    $sqliteEntry = null;
+                    if ($pDriver === 'sqlite' && $pluginMgr !== null && !empty($pdb['sqlite_path'])) {
+                        $resolved = $pluginMgr->resolveSafeSqlitePath((string) $pdb['sqlite_path'], $pKey);
+                        $absSqlite = $resolved['absolute'] ?? '';
+                        if (!empty($resolved['ok']) && is_string($absSqlite) && is_file($absSqlite) && !is_link($absSqlite)) {
+                            try {
+                                DB::connection($pConn)->statement('PRAGMA wal_checkpoint(TRUNCATE)');
+                            } catch (\Throwable) {
+                            }
+                            $sqliteSnap = $pSubDir . DIRECTORY_SEPARATOR . $pKey . '.sqlite';
+                            if (@copy($absSqlite, $sqliteSnap)) {
+                                $sqliteEntry = "plugin-databases/{$pKey}/{$pKey}.sqlite";
+                                $zip->addFile($sqliteSnap, $sqliteEntry);
+                                $tempFilesToClean[] = $sqliteSnap;
+                            }
+                        }
+                    }
+
+                    $pluginDbManifest[$pKey] = [
+                        'key' => $pKey,
+                        'connection' => $pConn,
+                        'driver' => $pDriver,
+                        'database' => (string) ($pdb['database'] ?? ''),
+                        'status' => 'ok',
+                        'tables_count' => count($pTables),
+                        'total_rows' => $pStats['total_rows'],
+                        'sql_entry' => $sqlEntry,
+                        'json_entry' => $jsonEntry,
+                        'sqlite_entry' => $sqliteEntry,
+                    ];
+                    $backedUpPluginCount++;
+                    $pluginTablesTotal += count($pTables);
+                    $pluginRowsTotal += (int) $pStats['total_rows'];
+                } catch (\Throwable $e) {
+                    $pluginDbManifest[$pKey] = [
+                        'key' => $pKey,
+                        'connection' => $pConn,
+                        'driver' => (string) ($pdb['driver'] ?? ''),
+                        'database' => (string) ($pdb['database'] ?? ''),
+                        'status' => 'error',
+                        'error' => mb_substr($e->getMessage(), 0, 240),
+                    ];
+                }
             }
 
             $manifest = [
@@ -187,6 +377,11 @@ final class BackupService
                 'total_rows' => $stats['total_rows'],
                 'files_included' => $includeFiles,
                 'code_included' => $includeCode,
+                'plugin_databases_included' => $includePluginDbs,
+                'plugin_databases_count' => $backedUpPluginCount,
+                'plugin_tables_count' => $pluginTablesTotal,
+                'plugin_rows_count' => $pluginRowsTotal,
+                'plugin_databases' => $pluginDbManifest,
             ];
 
             $zip->addFromString(
@@ -195,7 +390,7 @@ final class BackupService
             );
             $zip->addFile($sqlPath, 'database.sql');
             $zip->addFile($jsonPath, 'data.json');
-            $zip->addFromString('README-RESTORE.txt', $this->fullRestoreReadme($env, $includeCode));
+            $zip->addFromString('README-RESTORE.txt', $this->fullRestoreReadme($env, $includeCode, $pluginDbManifest));
 
             if ($includeFiles) {
                 $this->addDirectoryToZip($zip, storage_path('app/public'), 'files/storage_public');
@@ -214,9 +409,15 @@ final class BackupService
             $this->removeDir($tmpDir);
         } else {
             // پاک‌کردن فایل‌های میانی در صورت دانلود مستقیم؛ فایل نهایی پس از ارسال پاک می‌شود
-            foreach ([$sqlPath, $jsonPath] as $tf) {
+            foreach ($tempFilesToClean as $tf) {
                 if ($tf !== $finalPath && file_exists($tf)) {
                     @unlink($tf);
+                }
+            }
+            foreach ($dedicatedPluginDbs as $pdb) {
+                $pSubDir = $tmpDir . DIRECTORY_SEPARATOR . 'pdb-' . $pdb['key'];
+                if (is_dir($pSubDir)) {
+                    $this->removeDir($pSubDir);
                 }
             }
         }
@@ -228,6 +429,10 @@ final class BackupService
             'size' => @filesize($finalPath) ?: 0,
             'tables_count' => count($tables),
             'total_rows' => $stats['total_rows'],
+            'plugin_databases' => $pluginDbManifest,
+            'plugin_databases_count' => $backedUpPluginCount,
+            'plugin_tables_count' => $pluginTablesTotal,
+            'plugin_rows_count' => $pluginRowsTotal,
             'temp_dir' => $saveToArchive ? null : $tmpDir,
         ];
     }
@@ -322,11 +527,16 @@ final class BackupService
             'env_type' => $env['env_type'],
             'operating_mode' => $env['operating_mode'],
             'counts' => array_map(fn ($rows) => count($rows), $dataset['tables']),
+            'plugin_databases' => array_map(
+                static fn (array $pd): array => array_map(static fn ($rows) => count($rows), $pd['tables'] ?? []),
+                $dataset['plugin_databases'] ?? []
+            ),
         ];
 
         $jsonPayload = [
             'manifest' => $manifest,
             'tables' => $dataset['tables'],
+            'plugin_databases' => $dataset['plugin_databases'] ?? [],
         ];
 
         if ($format === 'json') {
@@ -373,6 +583,35 @@ final class BackupService
                 }
             }
 
+            // داده‌های ایزوله مشتری در دیتابیس‌های اختصاصی پلاگین‌ها (فیلترشده با workspace_id)
+            $custPluginTempFiles = [];
+            foreach ($dataset['plugin_databases'] ?? [] as $pKey => $pData) {
+                $pTablesData = is_array($pData['tables'] ?? null) ? $pData['tables'] : [];
+                if ($pTablesData === []) {
+                    continue;
+                }
+                $pDriver = (string) ($pData['driver'] ?? $env['db_driver']);
+                $pManifest = array_merge($manifest, [
+                    'plugin_key' => $pKey,
+                    'db_driver' => $pDriver,
+                    'counts' => array_map(static fn ($rows) => count($rows), $pTablesData),
+                ]);
+                $zip->addFromString(
+                    "plugin-databases/{$pKey}/customer-data.json",
+                    json_encode(['manifest' => $pManifest, 'tables' => $pTablesData], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}'
+                );
+                $pSqlTmp = $tmpDir . DIRECTORY_SEPARATOR . "customer-{$pKey}.sql";
+                $this->writeCustomerSqlFile($pSqlTmp, $pTablesData, $pManifest, $env, $pDriver, (string) $pKey);
+                $zip->addFile($pSqlTmp, "plugin-databases/{$pKey}/customer-data.sql");
+                $custPluginTempFiles[] = $pSqlTmp;
+
+                foreach ($pTablesData as $tblName => $tblRows) {
+                    if ($tblRows !== [] && preg_match('/^[a-zA-Z0-9_]+$/', (string) $tblName)) {
+                        $zip->addFromString("plugin-databases/{$pKey}/csv/{$tblName}.csv", $this->rowsToCsvString($tblRows));
+                    }
+                }
+            }
+
             // فایل‌های اختصاصی فضای کاری مالک (در صورت وجود)
             foreach ($dataset['owned_workspace_ids'] as $wsId) {
                 $this->addDirectoryToZip(
@@ -390,6 +629,11 @@ final class BackupService
 
             @unlink($sqlPath);
             @unlink($jsonPath);
+            foreach ($custPluginTempFiles as $ptf) {
+                if (file_exists($ptf)) {
+                    @unlink($ptf);
+                }
+            }
         }
 
         return [
@@ -491,15 +735,19 @@ final class BackupService
             throw new \InvalidArgumentException('فرمت بکاپ باید ZIP، SQL یا JSON باشد.');
         }
 
-        // بکاپ ایمنی خودکار پیش از هر بازیابی
-        $safety = $this->createFullBackup('sql', false, true, $actorId);
-        $safetyNewName = 'pre-restore-' . date('Ymd-His') . '.sql';
+        // بکاپ ایمنی خودکار پیش از هر بازیابی (در صورت وجود دیتابیس اختصاصی پلاگین، به‌صورت ZIP شامل آن‌ها)
+        $hasDedicated = $this->listDedicatedPluginDatabases() !== [];
+        $safetyFormat = ($hasDedicated && class_exists(\ZipArchive::class)) ? 'zip' : 'sql';
+        $safety = $this->createFullBackup($safetyFormat, false, true, $actorId, false, true);
+        $safetyNewName = 'pre-restore-' . date('Ymd-His') . '.' . $safetyFormat;
         $safetyNewPath = $this->storageDir() . DIRECTORY_SEPARATOR . $safetyNewName;
         @rename($safety['path'], $safetyNewPath);
 
         $tmpDir = null;
         $restoredStatements = 0;
         $restoredTables = 0;
+        $restoredPluginDbs = [];
+        $skippedPluginDbs = [];
 
         try {
             if ($ext === 'zip') {
@@ -522,6 +770,54 @@ final class BackupService
                     throw new \RuntimeException('در داخل فایل ZIP هیچ فایل database.sql یا data.json یافت نشد.');
                 }
 
+                // بازیابی خودکار دیتابیس‌های اختصاصی پلاگین‌ها در صورت وجود در آرشیو
+                $pluginDbDir = $tmpDir . DIRECTORY_SEPARATOR . 'plugin-databases';
+                if (is_dir($pluginDbDir) && !is_link($pluginDbDir)) {
+                    $mgr = $this->resolvePluginDatabaseManager();
+                    if ($mgr !== null) {
+                        try {
+                            $mgr->registerAllConnections(true);
+                        } catch (\Throwable) {
+                        }
+                    }
+
+                    foreach (@scandir($pluginDbDir) ?: [] as $entry) {
+                        if ($entry === '.' || $entry === '..') {
+                            continue;
+                        }
+                        if (!preg_match('/^[a-z][a-z0-9_]{0,63}$/', $entry)) {
+                            continue;
+                        }
+                        $entryDir = $pluginDbDir . DIRECTORY_SEPARATOR . $entry;
+                        if (!is_dir($entryDir) || is_link($entryDir)) {
+                            continue;
+                        }
+
+                        $pSql = $entryDir . DIRECTORY_SEPARATOR . 'database.sql';
+                        $pJson = $entryDir . DIRECTORY_SEPARATOR . 'data.json';
+                        if (!is_file($pSql) && !is_file($pJson)) {
+                            continue;
+                        }
+
+                        $connName = $mgr?->activeConnectionName($entry);
+                        if ($connName === null) {
+                            $skippedPluginDbs[] = $entry;
+                            continue;
+                        }
+
+                        $this->ensurePluginSqliteParentDir($mgr, $entry);
+                        if (is_file($pSql)) {
+                            $restoredStatements += $this->executeSqlFile($pSql, $connName);
+                            $restoredPluginDbs[] = $entry;
+                        } elseif (is_file($pJson)) {
+                            $pRes = $this->restoreJsonFile($pJson, $connName);
+                            $restoredTables += $pRes['tables'];
+                            $restoredStatements += $pRes['rows'];
+                            $restoredPluginDbs[] = $entry;
+                        }
+                    }
+                }
+
                 // بازیابی فایل‌های آپلودشده در صورت وجود داخل آرشیو
                 $extractedPublic = $tmpDir . DIRECTORY_SEPARATOR . 'files' . DIRECTORY_SEPARATOR . 'storage_public';
                 if (is_dir($extractedPublic)) {
@@ -533,6 +829,8 @@ final class BackupService
                 $res = $this->restoreJsonFile($filePath);
                 $restoredTables = $res['tables'];
                 $restoredStatements = $res['rows'];
+                $restoredPluginDbs = $res['plugin_databases_restored'] ?? [];
+                $skippedPluginDbs = $res['plugin_databases_skipped'] ?? [];
             }
         } finally {
             if ($tmpDir) {
@@ -549,7 +847,139 @@ final class BackupService
             'safety_backup' => $safetyNewName,
             'statements' => $restoredStatements,
             'tables' => $restoredTables,
+            'plugin_databases_restored' => $restoredPluginDbs,
+            'plugin_databases_skipped' => $skippedPluginDbs,
         ];
+    }
+
+    /**
+     * بازیابی دیتابیس مجزای یک پلاگین (plugin_<key>) از فایل SQL، JSON یا آرشیو ZIP کامل پلتفرم
+     */
+    public function restorePluginDatabase(
+        string $pluginKey,
+        string $filePath,
+        string $extension = 'sql',
+        bool $withSafetyBackup = false,
+        ?int $actorId = null
+    ): array {
+        @set_time_limit(0);
+        $key = strtolower(trim($pluginKey));
+        if (!preg_match('/^[a-z][a-z0-9_]{0,63}$/', $key)) {
+            throw new \InvalidArgumentException('کلید افزونه نامعتبر است.');
+        }
+        if (!is_file($filePath)) {
+            throw new \RuntimeException('فایل پشتیبان افزونه یافت نشد.');
+        }
+
+        $ext = strtolower(trim($extension));
+        if (!in_array($ext, ['sql', 'json', 'zip'], true)) {
+            throw new \InvalidArgumentException('فرمت مجاز برای بازیابی دیتابیس افزونه فقط ZIP، SQL یا JSON است.');
+        }
+
+        $mgr = $this->resolvePluginDatabaseManager();
+        if ($mgr === null) {
+            throw new \RuntimeException('سرویس مدیریت دیتابیس افزونه‌ها در دسترس نیست.');
+        }
+
+        $mgr->registerAllConnections(true);
+        $connName = $mgr->activeConnectionName($key);
+        if ($connName === null) {
+            throw new \RuntimeException("اتصال اختصاصی فعال برای افزونه «{$key}» یافت نشد.");
+        }
+
+        $this->ensurePluginSqliteParentDir($mgr, $key);
+
+        $safetyBackupName = null;
+        if ($withSafetyBackup) {
+            try {
+                $existingTables = $this->listDatabaseTables($connName);
+                $candidateName = 'pre-restore-plugin-' . $key . '-' . date('Ymd-His') . '.sql';
+                $candidatePath = $this->storageDir() . DIRECTORY_SEPARATOR . $candidateName;
+                $this->writeFullSqlFile($candidatePath, $existingTables, $this->environmentInfo(), $actorId, $connName, $key);
+                if (is_file($candidatePath)) {
+                    $safetyBackupName = $candidateName;
+                }
+            } catch (\Throwable) {
+                $safetyBackupName = null;
+            }
+        }
+
+        $tmpDir = null;
+        $statements = 0;
+        $tables = 0;
+        try {
+            if ($ext === 'zip') {
+                if (!class_exists(\ZipArchive::class)) {
+                    throw new \RuntimeException('افزونه ZipArchive برای باز کردن بکاپ ZIP فعال نیست.');
+                }
+                $tmpDir = $this->makeTempDir();
+                $this->extractZipSafely($filePath, $tmpDir);
+                $entryDir = $tmpDir . DIRECTORY_SEPARATOR . 'plugin-databases' . DIRECTORY_SEPARATOR . $key;
+                if (!is_dir($entryDir) || is_link($entryDir)) {
+                    throw new \RuntimeException("در این فایل ZIP بکاپی برای دیتابیس افزونه «{$key}» (مسیر plugin-databases/{$key}/) یافت نشد.");
+                }
+                $sqlCandidate = $entryDir . DIRECTORY_SEPARATOR . 'database.sql';
+                $jsonCandidate = $entryDir . DIRECTORY_SEPARATOR . 'data.json';
+                if (is_file($sqlCandidate) && !is_link($sqlCandidate)) {
+                    $statements = $this->executeSqlFile($sqlCandidate, $connName);
+                } elseif (is_file($jsonCandidate) && !is_link($jsonCandidate)) {
+                    $res = $this->restoreJsonFile($jsonCandidate, $connName);
+                    $statements = $res['rows'];
+                    $tables = $res['tables'];
+                } else {
+                    throw new \RuntimeException("در پوشه plugin-databases/{$key}/ فایل database.sql یا data.json یافت نشد.");
+                }
+            } elseif ($ext === 'sql') {
+                $statements = $this->executeSqlFile($filePath, $connName);
+            } else {
+                $raw = @file_get_contents($filePath);
+                $decoded = is_string($raw) ? json_decode($raw, true) : null;
+                if (is_array($decoded) && isset($decoded['plugin_databases'][$key]['tables']) && is_array($decoded['plugin_databases'][$key]['tables'])) {
+                    $res = $this->restoreJsonTablesMap($decoded['plugin_databases'][$key]['tables'], $connName);
+                } else {
+                    $res = $this->restoreJsonFile($filePath, $connName);
+                }
+                $statements = $res['rows'];
+                $tables = $res['tables'];
+            }
+        } finally {
+            if ($tmpDir) {
+                $this->removeDir($tmpDir);
+            }
+        }
+
+        try {
+            Cache::flush();
+        } catch (\Throwable) {
+        }
+
+        return [
+            'plugin_key' => $key,
+            'connection' => $connName,
+            'statements' => $statements,
+            'tables' => $tables,
+            'safety_backup' => $safetyBackupName,
+        ];
+    }
+
+    private function ensurePluginSqliteParentDir(\Sazeh\Core\Plugins\PluginDatabaseManager $mgr, string $pluginKey): void
+    {
+        try {
+            $cfg = $mgr->getPublicConfig($pluginKey);
+            if (($cfg['driver'] ?? '') === 'sqlite' && !empty($cfg['sqlite_path'])) {
+                $resolved = $mgr->resolveSafeSqlitePath((string) $cfg['sqlite_path'], $pluginKey);
+                if (!empty($resolved['ok']) && !empty($resolved['absolute'])) {
+                    $dir = dirname((string) $resolved['absolute']);
+                    if (!is_dir($dir)) {
+                        @mkdir($dir, 0755, true);
+                    }
+                    if (!is_file((string) $resolved['absolute'])) {
+                        @touch((string) $resolved['absolute']);
+                    }
+                }
+            }
+        } catch (\Throwable) {
+        }
     }
 
     /**
@@ -869,10 +1299,14 @@ final class BackupService
                                 if ((bool) ($r['is_system'] ?? false) || (bool) ($r['grants_all'] ?? false)) {
                                     continue;
                                 }
+                                $rawScopeKey = $r['scope_key'] ?? null;
+                                $numericScopeKey = (is_numeric($rawScopeKey) && (int) $rawScopeKey > 0)
+                                    ? (int) $rawScopeKey
+                                    : (int) $tWsId;
                                 $newRoleId = (int) DB::table('core_roles')->insertGetId([
                                     'panel' => 'workspace',
                                     'workspace_id' => $tWsId,
-                                    'scope_key' => $r['scope_key'] ?? ('ws_' . $tWsId . '_' . $rKey),
+                                    'scope_key' => $numericScopeKey,
                                     'key' => $rKey,
                                     'title' => $r['title'] ?? $rKey,
                                     'description' => $r['description'] ?? null,
@@ -1191,28 +1625,74 @@ final class BackupService
             }
         }
 
+        // پشتیبانی خودکار از جداول دارای workspace_id در دیتابیس‌های اختصاصی پلاگین‌ها
+        $pluginDatabases = [];
+        if ($ownedWsIds !== []) {
+            foreach ($this->listDedicatedPluginDatabases() as $pdb) {
+                $pKey = (string) $pdb['key'];
+                $pConn = (string) $pdb['connection'];
+                try {
+                    $pSchema = $this->schemaBuilder($pConn);
+                    $pTablesOut = [];
+                    foreach ($this->listDatabaseTables($pConn) as $tbl) {
+                        if ($tbl === 'migrations' || in_array($tbl, self::TRANSIENT_DATA_TABLES, true)) {
+                            continue;
+                        }
+                        if ($pSchema->hasColumn($tbl, 'workspace_id')) {
+                            $rows = DB::connection($pConn)->table($tbl)->whereIn('workspace_id', $ownedWsIds)->get();
+                            if ($rows->isNotEmpty()) {
+                                $pTablesOut[$tbl] = $rows->map(fn ($r) => (array) $r)->all();
+                            }
+                        }
+                    }
+                    if ($pTablesOut !== []) {
+                        $pluginDatabases[$pKey] = [
+                            'driver' => DB::connection($pConn)->getDriverName(),
+                            'tables' => $pTablesOut,
+                        ];
+                    }
+                } catch (\Throwable) {
+                }
+            }
+        }
+
         return [
             'tables' => $tables,
+            'plugin_databases' => $pluginDatabases,
             'owned_workspace_ids' => $ownedWsIds,
         ];
     }
 
-    private function writeFullSqlFile(string $path, array $tables, array $env, ?int $actorId): array
-    {
+    private function writeFullSqlFile(
+        string $path,
+        array $tables,
+        array $env,
+        ?int $actorId,
+        ?string $connection = null,
+        ?string $pluginKey = null,
+        array $dedicatedPluginKeys = []
+    ): array {
         $fh = fopen($path, 'wb');
         if (!$fh) {
             throw new \RuntimeException('امکان نوشتن فایل SQL موقت وجود ندارد.');
         }
 
-        $driver = $env['db_driver'];
+        $conn = $connection !== null ? DB::connection($connection) : DB::connection();
+        $schema = $this->schemaBuilder($connection);
+        $driver = $conn->getDriverName();
         $isMysql = in_array($driver, ['mysql', 'mariadb'], true);
 
         fwrite($fh, "-- =====================================================\n");
-        fwrite($fh, "-- Sazeh Full Backup SQL\n");
+        fwrite($fh, $pluginKey !== null ? "-- Sazeh Dedicated Plugin Database SQL ({$pluginKey})\n" : "-- Sazeh Full Backup SQL (Core)\n");
         fwrite($fh, "-- Generated: " . now()->toIso8601String() . "\n");
         fwrite($fh, "-- Environment: {$env['env_label']}\n");
         fwrite($fh, "-- Operating Mode: {$env['operating_mode']}\n");
         fwrite($fh, "-- Driver: {$driver}\n");
+        if ($pluginKey !== null) {
+            fwrite($fh, "-- Plugin Key: {$pluginKey} (Connection: plugin_{$pluginKey})\n");
+        } elseif ($dedicatedPluginKeys !== []) {
+            fwrite($fh, "-- Dedicated Plugin DBs (exported separately inside ZIP/JSON): " . implode(', ', $dedicatedPluginKeys) . "\n");
+        }
         fwrite($fh, "-- Actor ID: " . ($actorId ?? 0) . "\n");
         fwrite($fh, "-- =====================================================\n\n");
 
@@ -1229,7 +1709,7 @@ final class BackupService
             fwrite($fh, "-- ----------------------------\n-- Table: {$table}\n-- ----------------------------\n");
             fwrite($fh, "DROP TABLE IF EXISTS {$qTable};\n");
 
-            $createSql = $this->getCreateTableSql($table, $driver);
+            $createSql = $this->getCreateTableSql($table, $driver, $connection);
             if ($createSql !== null) {
                 fwrite($fh, $createSql . ";\n\n");
             }
@@ -1238,7 +1718,7 @@ final class BackupService
                 continue;
             }
 
-            $columns = Schema::getColumnListing($table);
+            $columns = $schema->getColumnListing($table);
             if ($columns === []) {
                 continue;
             }
@@ -1247,7 +1727,7 @@ final class BackupService
             $offset = 0;
             $chunkSize = 200;
             while (true) {
-                $rows = DB::table($table)->offset($offset)->limit($chunkSize)->get();
+                $rows = $conn->table($table)->offset($offset)->limit($chunkSize)->get();
                 if ($rows->isEmpty()) {
                     break;
                 }
@@ -1280,42 +1760,93 @@ final class BackupService
         return ['total_rows' => $totalRows];
     }
 
-    private function writeFullJsonFile(string $path, array $tables, array $env, array $stats, ?int $actorId): void
-    {
+    private function writeFullJsonFile(
+        string $path,
+        array $tables,
+        array $env,
+        array $stats,
+        ?int $actorId,
+        ?string $connection = null,
+        ?string $pluginKey = null,
+        array $extraPluginDbs = []
+    ): void {
         $fh = fopen($path, 'wb');
         if (!$fh) {
             throw new \RuntimeException('امکان نوشتن فایل JSON موقت وجود ندارد.');
         }
 
+        $conn = $connection !== null ? DB::connection($connection) : DB::connection();
+
         $manifest = [
-            'backup_type' => 'platform_full',
+            'backup_type' => $pluginKey !== null ? 'plugin_dedicated_db' : 'platform_full',
+            'plugin_key' => $pluginKey,
+            'db_driver' => $conn->getDriverName(),
             'created_at' => now()->toIso8601String(),
             'actor_id' => $actorId,
             'environment' => $env,
             'tables_count' => count($tables),
             'total_rows' => $stats['total_rows'],
+            'plugin_databases' => array_keys($extraPluginDbs),
         ];
 
         fwrite($fh, "{\n");
         fwrite($fh, '  "manifest": ' . (json_encode($manifest, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}') . ",\n");
         fwrite($fh, "  \"tables\": {\n");
+        $this->streamTablesToJsonHandle($fh, $tables, $conn, '    ');
+        fwrite($fh, $extraPluginDbs !== [] ? "  },\n" : "  }\n");
 
+        if ($extraPluginDbs !== []) {
+            fwrite($fh, "  \"plugin_databases\": {\n");
+            $pKeys = array_keys($extraPluginDbs);
+            $pTotal = count($pKeys);
+            foreach ($pKeys as $pIdx => $pKey) {
+                $spec = $extraPluginDbs[$pKey];
+                $pComma = ($pIdx < $pTotal - 1) ? ',' : '';
+                $pConn = DB::connection((string) $spec['connection']);
+                $pTables = is_array($spec['tables'] ?? null) ? $spec['tables'] : [];
+                $pMeta = [
+                    'key' => $pKey,
+                    'connection' => (string) $spec['connection'],
+                    'driver' => (string) ($spec['driver'] ?? $pConn->getDriverName()),
+                    'database' => (string) ($spec['database'] ?? ''),
+                    'tables_count' => count($pTables),
+                ];
+                fwrite($fh, '    ' . json_encode((string) $pKey) . ": {\n");
+                fwrite($fh, '      "manifest": ' . (json_encode($pMeta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}') . ",\n");
+                fwrite($fh, "      \"tables\": {\n");
+                $this->streamTablesToJsonHandle($fh, $pTables, $pConn, '        ');
+                fwrite($fh, "      }\n");
+                fwrite($fh, '    }' . $pComma . "\n");
+            }
+            fwrite($fh, "  }\n");
+        }
+
+        fwrite($fh, "}\n");
+        fclose($fh);
+    }
+
+    /**
+     * @param resource $fh
+     * @param list<string> $tables
+     */
+    private function streamTablesToJsonHandle($fh, array $tables, \Illuminate\Database\ConnectionInterface $conn, string $indent): void
+    {
         $tableCount = count($tables);
         foreach (array_values($tables) as $idx => $table) {
             $commaTable = ($idx < $tableCount - 1) ? ',' : '';
-            fwrite($fh, '    ' . json_encode($table) . ': [');
+            fwrite($fh, $indent . json_encode($table) . ': [');
 
             if (!in_array($table, self::TRANSIENT_DATA_TABLES, true)) {
                 $offset = 0;
                 $chunkSize = 250;
                 $firstRow = true;
                 while (true) {
-                    $rows = DB::table($table)->offset($offset)->limit($chunkSize)->get();
+                    $rows = $conn->table($table)->offset($offset)->limit($chunkSize)->get();
                     if ($rows->isEmpty()) {
                         break;
                     }
                     foreach ($rows as $r) {
-                        $prefix = $firstRow ? "\n      " : ",\n      ";
+                        $prefix = $firstRow ? "\n{$indent}  " : ",\n{$indent}  ";
                         $firstRow = false;
                         fwrite($fh, $prefix . (json_encode((array) $r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}'));
                     }
@@ -1325,20 +1856,17 @@ final class BackupService
                     }
                 }
                 if (!$firstRow) {
-                    fwrite($fh, "\n    ");
+                    fwrite($fh, "\n{$indent}");
                 }
             }
 
             fwrite($fh, ']' . $commaTable . "\n");
         }
-
-        fwrite($fh, "  }\n}\n");
-        fclose($fh);
     }
 
-    private function writeCustomerSqlFile(string $path, array $tablesData, array $manifest, array $env): void
+    private function writeCustomerSqlFile(string $path, array $tablesData, array $manifest, array $env, ?string $driverOverride = null, ?string $pluginKey = null): void
     {
-        $driver = $env['db_driver'];
+        $driver = $driverOverride ?: $env['db_driver'];
         $isMysql = in_array($driver, ['mysql', 'mariadb'], true);
         $fh = fopen($path, 'wb');
         if (!$fh) {
@@ -1347,7 +1875,7 @@ final class BackupService
 
         fwrite($fh, "-- Sazeh Isolated Customer Backup SQL\n");
         fwrite($fh, "-- User ID: {$manifest['user_id']} | Created: {$manifest['created_at']}\n");
-        fwrite($fh, "-- Operating Mode: {$manifest['operating_mode']}\n\n");
+        fwrite($fh, "-- Operating Mode: {$manifest['operating_mode']}" . ($pluginKey !== null ? " | Plugin DB: {$pluginKey}" : '') . "\n\n");
         if ($isMysql) {
             fwrite($fh, "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\n\n");
         }
@@ -1384,9 +1912,9 @@ final class BackupService
         fclose($fh);
     }
 
-    private function getCreateTableSql(string $table, string $driver): ?string
+    private function getCreateTableSql(string $table, string $driver, ?string $connection = null): ?string
     {
-        $conn = DB::connection();
+        $conn = $connection !== null ? DB::connection($connection) : DB::connection();
         if (in_array($driver, ['mysql', 'mariadb'], true)) {
             $qTable = $this->quoteIdentifier($table, $driver);
             $rows = $conn->select("SHOW CREATE TABLE {$qTable}");
@@ -1430,14 +1958,14 @@ final class BackupService
         return "'" . str_replace("'", "''", $str) . "'";
     }
 
-    private function executeSqlFile(string $sqlPath): int
+    private function executeSqlFile(string $sqlPath, ?string $connection = null): int
     {
         $content = @file_get_contents($sqlPath);
         if (!is_string($content) || trim($content) === '') {
             throw new \RuntimeException('فایل SQL خالی است.');
         }
 
-        $conn = DB::connection();
+        $conn = $connection !== null ? DB::connection($connection) : DB::connection();
         $driver = $conn->getDriverName();
         $statements = $this->splitSqlStatements($content);
         $executed = 0;
@@ -1468,7 +1996,7 @@ final class BackupService
         return $executed;
     }
 
-    private function restoreJsonFile(string $jsonPath): array
+    private function restoreJsonFile(string $jsonPath, ?string $connection = null): array
     {
         $raw = @file_get_contents($jsonPath);
         $decoded = is_string($raw) ? json_decode($raw, true) : null;
@@ -1476,7 +2004,54 @@ final class BackupService
             throw new \RuntimeException('ساختار فایل JSON بکاپ معتبر نیست (کلید tables یافت نشد).');
         }
 
-        $conn = DB::connection();
+        $coreRes = $this->restoreJsonTablesMap($decoded['tables'], $connection);
+        $restoredTables = $coreRes['tables'];
+        $restoredRows = $coreRes['rows'];
+        $restoredPluginDbs = [];
+        $skippedPluginDbs = [];
+
+        if ($connection === null && isset($decoded['plugin_databases']) && is_array($decoded['plugin_databases'])) {
+            $mgr = $this->resolvePluginDatabaseManager();
+            if ($mgr !== null) {
+                try {
+                    $mgr->registerAllConnections(true);
+                } catch (\Throwable) {
+                }
+            }
+            foreach ($decoded['plugin_databases'] as $pKey => $pPayload) {
+                $safeKey = strtolower(trim((string) $pKey));
+                if (!preg_match('/^[a-z][a-z0-9_]{0,63}$/', $safeKey)) {
+                    continue;
+                }
+                $pTables = is_array($pPayload['tables'] ?? null) ? $pPayload['tables'] : null;
+                if ($pTables === null) {
+                    continue;
+                }
+                $connName = $mgr?->activeConnectionName($safeKey);
+                if ($connName === null) {
+                    $skippedPluginDbs[] = $safeKey;
+                    continue;
+                }
+                $this->ensurePluginSqliteParentDir($mgr, $safeKey);
+                $pRes = $this->restoreJsonTablesMap($pTables, $connName);
+                $restoredTables += $pRes['tables'];
+                $restoredRows += $pRes['rows'];
+                $restoredPluginDbs[] = $safeKey;
+            }
+        }
+
+        return [
+            'tables' => $restoredTables,
+            'rows' => $restoredRows,
+            'plugin_databases_restored' => $restoredPluginDbs,
+            'plugin_databases_skipped' => $skippedPluginDbs,
+        ];
+    }
+
+    private function restoreJsonTablesMap(array $tablesMap, ?string $connection = null): array
+    {
+        $conn = $connection !== null ? DB::connection($connection) : DB::connection();
+        $schema = $this->schemaBuilder($connection);
         $driver = $conn->getDriverName();
         if (in_array($driver, ['mysql', 'mariadb'], true)) {
             $conn->unprepared('SET FOREIGN_KEY_CHECKS = 0;');
@@ -1488,17 +2063,17 @@ final class BackupService
         $restoredRows = 0;
 
         try {
-            foreach ($decoded['tables'] as $table => $rows) {
-                if (!is_string($table) || !is_array($rows) || !Schema::hasTable($table)) {
+            foreach ($tablesMap as $table => $rows) {
+                if (!is_string($table) || !is_array($rows) || !$schema->hasTable($table)) {
                     continue;
                 }
                 if (in_array($table, self::TRANSIENT_DATA_TABLES, true)) {
                     continue;
                 }
-                DB::table($table)->delete();
+                $conn->table($table)->delete();
                 foreach (array_chunk($rows, 200) as $chunk) {
                     $cleanChunk = array_map(fn ($r) => (array) $r, $chunk);
-                    DB::table($table)->insert($cleanChunk);
+                    $conn->table($table)->insert($cleanChunk);
                     $restoredRows += count($cleanChunk);
                 }
                 $restoredTables++;
@@ -1783,8 +2358,13 @@ final class BackupService
         return $bytes . ' B';
     }
 
-    private function fullRestoreReadme(array $env, bool $includeCode = false): string
+    private function fullRestoreReadme(array $env, bool $includeCode = false, array $pluginDbManifest = []): string
     {
+        $pluginLine = '';
+        if ($pluginDbManifest !== []) {
+            $keys = implode(', ', array_keys($pluginDbManifest));
+            $pluginLine = "- plugin-databases/<key>/ : دامپ اختصاصی دیتابیس هر پلاگین (database.sql، data.json و در SQLite فایل .sqlite) — پلاگین‌ها: {$keys}\n";
+        }
         $codeLine = $includeCode
             ? "- source_code/ : سورس کد کامل پروژه (app, packages, config, database, resources, routes, public بدون vendor و .env)\n"
             : '';
@@ -1793,13 +2373,14 @@ final class BackupService
             . "درایور دیتابیس: {$env['db_driver']}\n"
             . "تاریخ: " . now()->format('Y-m-d H:i:s') . "\n\n"
             . "محتویات آرشیو:\n"
-            . "- database.sql : دامپ کامل ساختار و داده‌های دیتابیس\n"
-            . "- data.json    : خروجی ساخت‌یافته JSON از تمام جداول\n"
+            . "- database.sql : دامپ کامل ساختار و داده‌های دیتابیس اصلی هسته\n"
+            . "- data.json    : خروجی ساخت‌یافته JSON از جداول هسته\n"
+            . $pluginLine
             . "- files/       : فایل‌های آپلودشده و صفحات فایلی\n"
             . $codeLine . "\n"
             . "نحوه بازیابی:\n"
-            . "۱) از منوی مدیریت ← «پشتیبان‌گیری کامل سایت» این فایل ZIP یا database.sql/data.json را آپلود و بازیابی کنید.\n"
-            . "۲) یا در محیط لوکال/هاست فایل database.sql را مستقیماً در phpMyAdmin / MySQL ایمپورت کنید.\n"
+            . "۱) از منوی مدیریت ← «پشتیبان‌گیری کامل سایت» همین فایل ZIP را آپلود و بازیابی کنید (دیتابیس‌های اختصاصی پلاگین‌های متصل نیز خودکار بازیابی می‌شوند).\n"
+            . "۲) یا فایل database.sql را در دیتابیس هسته و فایل plugin-databases/<key>/database.sql را در دیتابیس اختصاصی همان پلاگین ایمپورت کنید.\n"
             . ($includeCode ? "۳) برای راه‌اندازی سورس کد روی سرور جدید، محتویات source_code/ را کپی، .env را تنظیم و composer install اجرا کنید.\n" : '');
     }
 }

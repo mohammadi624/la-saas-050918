@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>@yield('title', 'ورود') — {{ config('app.name') }}</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
 @php
     $__authReqPanel = request('panel');
     $__authTier = in_array($__authReqPanel, ['workspace', 'buyer'], true)
@@ -22,8 +21,21 @@
         default => '#141d3b',
     };
     $__authUiFont = strtolower(trim((string) config('sazeh.ui_font', 'vazirmatn'), " \t\n\r\0\x0B\"\x27"));
+    $__gRows = [];
     try {
-        if (\Illuminate\Support\Facades\Schema::hasTable('platform_settings')) {
+        $__authUseCache = !app()->runningUnitTests();
+        $__authCacheHit = false;
+        if ($__authUseCache) {
+            try {
+                $__cachedRows = \Illuminate\Support\Facades\Cache::get('sazeh:ui_theme_rows:v1');
+                if (is_array($__cachedRows)) {
+                    $__gRows = $__cachedRows;
+                    $__authCacheHit = true;
+                }
+            } catch (\Throwable) {
+            }
+        }
+        if (!$__authCacheHit && \Illuminate\Support\Facades\Schema::hasTable('platform_settings')) {
             $__gRows = \Illuminate\Support\Facades\DB::table('platform_settings')
                 ->where('scope', 'platform')
                 ->whereNull('scope_id')
@@ -41,6 +53,15 @@
                 ])
                 ->pluck('setting_value', 'setting_key')
                 ->all();
+            if ($__authUseCache) {
+                try {
+                    \Illuminate\Support\Facades\Cache::put('sazeh:ui_theme_rows:v1', $__gRows, 300);
+                } catch (\Throwable) {
+                }
+            }
+            $__authCacheHit = true;
+        }
+        if ($__authCacheHit) {
             if (!empty($__gRows['ui_font_family'])) {
                 $__authUiFont = strtolower(trim((string) $__gRows['ui_font_family'], " \t\n\r\0\x0B\"\x27"));
             }
@@ -68,11 +89,21 @@
         $__authUiFontSizes[$__fk] = round(max(10.5, min(28.0, is_numeric($__rv) ? (float) $__rv : $__fDef)), 1);
     }
 @endphp
-@if($__authUiFont === 'sahel')
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/sahel-font@v3.4.0/dist/font-face.css">
-@elseif($__authUiFont === 'shabnam')
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/shabnam-font@v5.0.1/dist/font-face.css">
+@php
+    $__authFontCdnMap = [
+        'vazirmatn' => 'https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css',
+        'sahel' => 'https://cdn.jsdelivr.net/gh/rastikerdar/sahel-font@v3.4.0/dist/font-face.css',
+        'shabnam' => 'https://cdn.jsdelivr.net/gh/rastikerdar/shabnam-font@v5.0.1/dist/font-face.css',
+    ];
+    $__authLocalRel = 'fonts/' . $__authUiFont . '/font-face.css';
+    $__authFontUrl = is_file(public_path($__authLocalRel))
+        ? asset($__authLocalRel)
+        : ($__authFontCdnMap[$__authUiFont] ?? $__authFontCdnMap['vazirmatn']);
+@endphp
+@if(str_starts_with($__authFontUrl, 'https://cdn.jsdelivr.net/'))
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 @endif
+<link rel="stylesheet" href="{{ $__authFontUrl }}">
 @include('sazeh::partials.styles', ['color' => $__authColor, 'sidebar' => $__authSidebar, 'uiFont' => $__authUiFont, 'uiFontSizes' => $__authUiFontSizes])
 </head>
 <body>

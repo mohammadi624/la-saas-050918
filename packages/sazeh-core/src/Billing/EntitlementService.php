@@ -10,9 +10,9 @@ use Sazeh\Core\Models\Workspace;
 use Sazeh\Core\Support\SeatPolicy;
 
 /**
- * قابلیت‌ها، سهمیه عددی و وضعیت اشتراک هر فضای کاری.
- * ترکیب تنظیمات پلن (core_plan_features) + سهمیه اختصاصی فضا (core_workspace_features)
- * همراه با تطبیق کلیدهای max_users و members و بررسی مهلت اشتراک.
+ * قابلیت‌ها، سهمیه عددی، دسترسی افزونه و وضعیت اشتراک هر فضای کاری.
+ * ترکیب تنظیمات پلن (core_plan_features + ps_plans.modules) + سهمیه اختصاصی فضا (core_workspace_features)
+ * همراه با بررسی سفارش‌های پرداخت‌شده (panel_orders) و اشتراک‌ها (core_subscriptions / ps_subscriptions).
  */
 class EntitlementService
 {
@@ -75,7 +75,7 @@ class EntitlementService
     }
 
     /**
-     * سهمیه عددی هر قابلیت (مثل max_users، storage_mb، max_listings، max_products و...).
+     * سهمیه عددی هر قابلیت (مثل max_users، storage_mb، <key>_max_items و...).
      * اگر core_workspace_features برای فضا مقدار داشته باشد، اولویت بالاتری نسبت به پلن دارد.
      */
     public function quota(Workspace $ws, string $feature, bool $respectBillingFlag = true): SeatPolicy
@@ -113,6 +113,171 @@ class EntitlementService
     }
 
     /**
+     * بررسی مجوز دسترسی فضای کاری به یک افزونه دامنه (plugin.<key> یا ps_plans.modules).
+     */
+    public function hasPluginAccess(Workspace $ws, string $pluginKey): bool
+    {
+        $pluginKey = trim($pluginKey);
+        if ($pluginKey === '') {
+            return true;
+        }
+
+        $featureKey = 'plugin.' . $pluginKey;
+        $features = $this->features($ws);
+        if (isset($features[$featureKey]) && ($features[$featureKey]['source'] ?? null) === 'workspace') {
+            return (bool) $features[$featureKey]['enabled'];
+        }
+
+        if (! $this->enabled()) {
+            return true;
+        }
+
+        if (! empty($features[$featureKey]['enabled'])) {
+            return true;
+        }
+
+        // تطبیق با ستون JSON modules در جدول ps_plans
+        try {
+            if (Schema::hasTable('ps_plans') && Schema::hasColumn('ps_plans', 'modules')) {
+                $planModulesRaw = null;
+
+                if ($ws->plan_id) {
+                    $q = DB::table('ps_plans');
+                    if (Schema::hasColumn('ps_plans', 'core_plan_id')) {
+                        $planModulesRaw = $q->where('core_plan_id', $ws->plan_id)->orWhere('id', $ws->plan_id)->value('modules');
+                    } else {
+                        $planModulesRaw = $q->where('id', $ws->plan_id)->value('modules');
+                    }
+                }
+
+                if ($planModulesRaw === null && Schema::hasTable('ps_subscriptions') && Schema::hasColumn('ps_subscriptions', 'plan_id')) {
+                    $psPlanId = DB::table('ps_subscriptions')
+                        ->where('workspace_id', (int) $ws->getKey())
+                        ->whereIn('status', ['active', 'trial', 'trialing'])
+                        ->orderByDesc('id')
+                        ->value('plan_id');
+                    if ($psPlanId) {
+                        $planModulesRaw = DB::table('ps_plans')->where('id', $psPlanId)->value('modules');
+                    }
+                }
+
+                if ($planModulesRaw !== null) {
+                    $mods = is_array($planModulesRaw) ? $planModulesRaw : json_decode((string) $planModulesRaw, true);
+                    if (is_array($mods) && (in_array($pluginKey, $mods, true) || in_array($featureKey, $mods, true))) {
+                        return true;
+                    }
+                }
+            }
+        } catch (\Throwable) {
+        }
+
+        return false;
+    }
+
+    /**
+     * قرارداد یکپارچه بررسی وضعیت دسترسی پلاگین روی فضای کاری.
+     * دقیقاً یکی از ۶ وضعیت استاندارد را برمی‌گرداند:
+     * active | no_plan | expired | plan_missing_plugin | plugin_inactive | no_workspace
+     *
+     * @return array{code:string, status:string, allowed:bool, read_only:bool, lifecycle:string, message:string, sub:?array<string,mixed>}
+     */
+    public function subscriptionAccess(?Workspace $ws, ?string $pluginKey = null): array
+    {
+        if ($ws === null) {
+            return [
+                'code' => 'no_workspace',
+                'status' => 'no_workspace',
+                'allowed' => false,
+                'read_only' => false,
+                'lifecycle' => 'none',
+                'message' => 'فضای کاری انتخاب نشده است.',
+                'sub' => null,
+            ];
+        }
+
+        $pluginKey = $pluginKey !== null ? trim($pluginKey) : null;
+        if ($pluginKey !== null && $pluginKey !== '') {
+            try {
+                if (class_exists(\Sazeh\Core\Plugins\PluginManifestService::class)
+                    && app()->bound(\Sazeh\Core\Plugins\PluginManifestService::class)
+                    && ! app(\Sazeh\Core\Plugins\PluginManifestService::class)->isActive($pluginKey)) {
+                    return [
+                        'code' => 'plugin_inactive',
+                        'status' => 'plugin_inactive',
+                        'allowed' => false,
+                        'read_only' => false,
+                        'lifecycle' => 'inactive',
+                        'message' => 'این افزونه توسط مدیر پلتفرم غیرفعال شده است.',
+                        'sub' => null,
+                    ];
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        $sub = $this->subscriptionStatus($ws);
+        $hasPaidOrSubRecord = ! in_array($sub['source'], ['none', 'require_subscription', 'unlimited_or_no_expiry'], true);
+
+        if ($sub['status'] === 'expired') {
+            if ($sub['source'] === 'require_subscription' && ! $ws->plan_id) {
+                return [
+                    'code' => 'no_plan',
+                    'status' => 'no_plan',
+                    'allowed' => false,
+                    'read_only' => false,
+                    'lifecycle' => 'no_plan',
+                    'message' => 'این فضای کاری هنوز هیچ پلن اشتراکی ندارد؛ لطفاً ابتدا یکی از پنل‌ها را تهیه کنید.',
+                    'sub' => $sub,
+                ];
+            }
+
+            return [
+                'code' => 'expired',
+                'status' => 'expired',
+                'allowed' => false,
+                'read_only' => false,
+                'lifecycle' => 'expired',
+                'message' => $sub['message'] ?: 'اشتراک فضای کاری منقضی شده است.',
+                'sub' => $sub,
+            ];
+        }
+
+        if ($this->enabled() && ! $ws->plan_id && ! $hasPaidOrSubRecord) {
+            return [
+                'code' => 'no_plan',
+                'status' => 'no_plan',
+                'allowed' => false,
+                'read_only' => false,
+                'lifecycle' => 'no_plan',
+                'message' => 'این فضای کاری هنوز هیچ پلن اشتراکی ندارد؛ لطفاً ابتدا یکی از پنل‌ها را تهیه کنید.',
+                'sub' => $sub,
+            ];
+        }
+
+        if ($pluginKey !== null && $pluginKey !== '' && ! $this->hasPluginAccess($ws, $pluginKey)) {
+            return [
+                'code' => 'plan_missing_plugin',
+                'status' => 'plan_missing_plugin',
+                'allowed' => false,
+                'read_only' => false,
+                'lifecycle' => $sub['status'],
+                'message' => 'پلن اشتراک فعلی شما شامل این افزونه نیست؛ لطفاً پلن خود را ارتقا دهید.',
+                'sub' => $sub,
+            ];
+        }
+
+        return [
+            'code' => 'active',
+            'status' => 'active',
+            'allowed' => true,
+            'read_only' => $sub['status'] === 'read_only',
+            'lifecycle' => $sub['status'],
+            'message' => $sub['message'],
+            'sub' => $sub,
+        ];
+    }
+
+    /**
      * محاسبه وضعیت چرخه حیات اشتراک فضای کاری:
      * active (فعال) -> grace (مهلت پرداخت) -> read_only (فقط‌خواندنی) -> expired (منقضی / معلق)
      *
@@ -138,6 +303,8 @@ class EntitlementService
 
         $endsAt = null;
         $source = 'none';
+        $activeSubWithoutEndsAt = false;
+        $explicitExpiredSub = false;
 
         try {
             if (Schema::hasTable('panel_orders') && Schema::hasColumn('panel_orders', 'ends_at')) {
@@ -158,16 +325,58 @@ class EntitlementService
 
         if ($endsAt === null) {
             try {
-                if (Schema::hasTable('ps_subscriptions') && Schema::hasColumn('ps_subscriptions', 'ends_at')) {
-                    $sub = DB::table('ps_subscriptions')
-                        ->where('workspace_id', $wsId)
-                        ->whereNotNull('ends_at')
-                        ->orderByDesc('ends_at')
-                        ->orderByDesc('id')
-                        ->first(['ends_at']);
-                    if ($sub && ! empty($sub->ends_at)) {
-                        $endsAt = Carbon::parse($sub->ends_at);
-                        $source = 'ps_subscriptions';
+                if (Schema::hasTable('core_subscriptions')) {
+                    $hasEnds = Schema::hasColumn('core_subscriptions', 'ends_at');
+                    $hasStatus = Schema::hasColumn('core_subscriptions', 'status');
+                    $cols = array_values(array_filter([$hasEnds ? 'ends_at' : null, $hasStatus ? 'status' : null, 'id']));
+                    $q = DB::table('core_subscriptions')->where('workspace_id', $wsId);
+                    if ($hasEnds) {
+                        $q->orderByDesc('ends_at');
+                    }
+                    $coreSub = $q->orderByDesc('id')->first($cols);
+                    if ($coreSub) {
+                        $subState = strtolower((string) ($coreSub->status ?? 'active'));
+                        if (in_array($subState, ['active', 'trial', 'trialing'], true)) {
+                            if ($hasEnds && ! empty($coreSub->ends_at)) {
+                                $endsAt = Carbon::parse($coreSub->ends_at);
+                            } else {
+                                $activeSubWithoutEndsAt = true;
+                            }
+                            $source = 'core_subscriptions';
+                        } elseif (in_array($subState, ['expired', 'canceled', 'cancelled'], true)) {
+                            if ($hasEnds && ! empty($coreSub->ends_at)) {
+                                $endsAt = Carbon::parse($coreSub->ends_at);
+                            } else {
+                                $explicitExpiredSub = true;
+                            }
+                            $source = 'core_subscriptions';
+                        }
+                    }
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        if ($endsAt === null && ! $activeSubWithoutEndsAt) {
+            try {
+                if (Schema::hasTable('ps_subscriptions')) {
+                    $hasEnds = Schema::hasColumn('ps_subscriptions', 'ends_at');
+                    $hasStatus = Schema::hasColumn('ps_subscriptions', 'status');
+                    $cols = array_values(array_filter([$hasEnds ? 'ends_at' : null, $hasStatus ? 'status' : null, 'id']));
+                    $q = DB::table('ps_subscriptions')->where('workspace_id', $wsId);
+                    if ($hasEnds) {
+                        $q->whereNotNull('ends_at')->orderByDesc('ends_at');
+                    }
+                    $sub = $q->orderByDesc('id')->first($cols);
+                    if ($sub) {
+                        $subState = strtolower((string) ($sub->status ?? 'active'));
+                        if ($hasEnds && ! empty($sub->ends_at)) {
+                            $endsAt = Carbon::parse($sub->ends_at);
+                            $source = 'ps_subscriptions';
+                        } elseif (in_array($subState, ['active', 'trial', 'trialing'], true)) {
+                            $activeSubWithoutEndsAt = true;
+                            $source = 'ps_subscriptions';
+                        }
                     }
                 }
             } catch (\Throwable) {
@@ -175,6 +384,19 @@ class EntitlementService
         }
 
         if ($endsAt === null) {
+            if ($explicitExpiredSub) {
+                return [
+                    'status' => 'expired',
+                    'active' => false,
+                    'ends_at' => null,
+                    'grace_ends_at' => null,
+                    'read_only_ends_at' => null,
+                    'days_left' => 0,
+                    'source' => $source,
+                    'message' => 'اشتراک فضای کاری منقضی شده است؛ لطفاً از بخش خرید و تمدید پنل اقدام کنید.',
+                ];
+            }
+
             if ($wsStatus === 'read_only') {
                 return [
                     'status' => 'read_only',
@@ -185,6 +407,19 @@ class EntitlementService
                     'days_left' => 0,
                     'source' => 'workspace_status',
                     'message' => 'اشتراک فضای کاری در حالت فقط‌خواندنی است؛ امکان ایجاد یا ویرایش وجود ندارد.',
+                ];
+            }
+
+            if ($activeSubWithoutEndsAt) {
+                return [
+                    'status' => 'active',
+                    'active' => true,
+                    'ends_at' => null,
+                    'grace_ends_at' => null,
+                    'read_only_ends_at' => null,
+                    'days_left' => 0,
+                    'source' => $source,
+                    'message' => '',
                 ];
             }
 

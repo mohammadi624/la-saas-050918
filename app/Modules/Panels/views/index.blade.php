@@ -513,6 +513,23 @@
                                         <span style="color:#1d4ed8;font-weight:600;">· {{ count($panel->addon_features) }} قابلیت قیمت‌گذاری‌شده</span>
                                     @endif
                                 </div>
+                                @php
+                                    $rowPlugins = !empty($panel->core_plan_id)
+                                        ? \App\Modules\Panels\Services\PlanSynchronizer::readPanelPlugins((int) $panel->core_plan_id)['plugins']
+                                        : [];
+                                    $pluginCatalog = $rowPlugins !== []
+                                        ? \App\Modules\Panels\Services\PlanSynchronizer::availableDomainPlugins()
+                                        : [];
+                                @endphp
+                                @if(!empty($rowPlugins))
+                                    <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;">
+                                        @foreach($rowPlugins as $rpKey)
+                                            <span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:11px;font-weight:700;">
+                                                {{ $pluginCatalog[$rpKey]['label'] ?? ('افزونه: ' . $rpKey) }}
+                                            </span>
+                                        @endforeach
+                                    </div>
+                                @endif
                             </td>
                             <td style="font-variant-numeric:tabular-nums;">
                                 <div style="font-weight:800;font-size:15px;">{{ number_format($panel->price_monthly) }} {{ $currencyLabel }} <span style="font-weight:600;color:#64748b;font-size:13px;">/ ۱ ماه</span></div>

@@ -595,6 +595,99 @@
                 </div>
             </div>
 
+            @php
+                $pfDomainPlugins = $domainPlugins ?? \App\Modules\Panels\Services\PlanSynchronizer::availableDomainPlugins();
+                $pfPluginState = $panelPluginState ?? \App\Modules\Panels\Services\PlanSynchronizer::readPanelPlugins((int) ($panel->core_plan_id ?? 0));
+                $pfOldSelected = old('domain_plugins_present') !== null
+                    ? (array) old('domain_plugins', [])
+                    : ($pfPluginState['plugins'] ?? []);
+                $pfOldFeats = old('domain_plugins_present') !== null
+                    ? (array) old('plugin_features', [])
+                    : null;
+            @endphp
+            @if(! empty($pfDomainPlugins))
+                <input type="hidden" name="domain_plugins_present" value="1">
+                <div style="margin:0 1.25rem 1.25rem;padding:1rem 1.15rem;border:1px solid #bfdbfe;border-radius:0.9rem;background:#f8fbff;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:0.65rem;">
+                        <div>
+                            <div style="font-size:14.5px;font-weight:800;color:#1e3a8a;">افزونه‌های دامنه متصل به این پلن</div>
+                            <div style="font-size:12px;color:#475569;margin-top:2px;">با تیک زدن هر افزونه، خریداران این پنل مجوز انجام عملیات در آن افزونه را طبق سهمیه‌های زیر دریافت می‌کنند (برای سقف عددی، مقدار <code>0</code> یعنی نامحدود).</div>
+                        </div>
+                    </div>
+
+                    <div style="display:grid;gap:0.85rem;">
+                        @foreach($pfDomainPlugins as $pKey => $pMeta)
+                            @php $isChecked = in_array($pKey, $pfOldSelected, true); @endphp
+                            <div style="background:#ffffff;border:1px solid {{ $isChecked ? '#2563eb' : '#cbd5e1' }};border-radius:0.75rem;padding:0.85rem 1rem;" data-plugin-card="{{ $pKey }}">
+                                <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:800;font-size:14px;color:#0f172a;">
+                                    <input
+                                        type="checkbox"
+                                        name="domain_plugins[]"
+                                        value="{{ $pKey }}"
+                                        {{ $isChecked ? 'checked' : '' }}
+                                        onchange="var box=document.getElementById('pf_plugin_feats_{{ $pKey }}'); if(box){box.style.display=this.checked?'grid':'none';} var card=this.closest('[data-plugin-card]'); if(card){card.style.borderColor=this.checked?'#2563eb':'#cbd5e1';}"
+                                        style="width:18px;height:18px;accent-color:#2563eb;"
+                                    >
+                                    <span>{{ $pMeta['label'] }}</span>
+                                    <code dir="ltr" style="font-size:11.5px;background:#eff6ff;color:#1d4ed8;padding:2px 7px;border-radius:6px;">plugin.{{ $pKey }}</code>
+                                </label>
+
+                                @if(! empty($pMeta['features']))
+                                    <div
+                                        id="pf_plugin_feats_{{ $pKey }}"
+                                        style="display:{{ $isChecked ? 'grid' : 'none' }};grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:0.85rem;padding-top:0.8rem;border-top:1px dashed #cbd5e1;"
+                                    >
+                                        @foreach($pMeta['features'] as $fKey => $fMeta)
+                                            @php
+                                                $savedF = $pfPluginState['features'][$fKey] ?? null;
+                                                $fType = $fMeta['type'] ?? 'boolean';
+                                            @endphp
+                                            @if($fType === 'numeric')
+                                                @php
+                                                    $numVal = $pfOldFeats !== null
+                                                        ? ($pfOldFeats[$fKey] ?? $fMeta['default'])
+                                                        : ($savedF !== null ? ($savedF['is_unlimited'] ? 0 : $savedF['limit_value']) : (int) ($fMeta['default'] ?? 0));
+                                                @endphp
+                                                <div style="display:grid;gap:4px;">
+                                                    <label for="pf_feat_{{ $fKey }}" style="font-size:12px;font-weight:700;color:#334155;">{{ $fMeta['label'] }}</label>
+                                                    <input
+                                                        id="pf_feat_{{ $fKey }}"
+                                                        type="number"
+                                                        min="0"
+                                                        name="plugin_features[{{ $fKey }}]"
+                                                        value="{{ $numVal }}"
+                                                        dir="ltr"
+                                                        class="pf-input"
+                                                        style="height:36px;font-size:13px;"
+                                                    >
+                                                </div>
+                                            @else
+                                                @php
+                                                    $boolVal = $pfOldFeats !== null
+                                                        ? filter_var($pfOldFeats[$fKey] ?? false, FILTER_VALIDATE_BOOLEAN)
+                                                        : ($savedF !== null ? (bool) $savedF['enabled'] : (bool) ($fMeta['default'] ?? false));
+                                                @endphp
+                                                <label style="display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;cursor:pointer;font-size:12.5px;font-weight:600;color:#1e293b;">
+                                                    <input type="hidden" name="plugin_features[{{ $fKey }}]" value="0">
+                                                    <input
+                                                        type="checkbox"
+                                                        name="plugin_features[{{ $fKey }}]"
+                                                        value="1"
+                                                        {{ $boolVal ? 'checked' : '' }}
+                                                        style="width:16px;height:16px;accent-color:#059669;"
+                                                    >
+                                                    <span>{{ $fMeta['label'] }}</span>
+                                                </label>
+                                            @endif
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
             <div class="pf-card-foot">
                 <a href="{{ route('panels.index') }}" class="pf-btn pf-btn-outline">انصراف</a>
                 <button type="submit" class="pf-btn pf-btn-primary">

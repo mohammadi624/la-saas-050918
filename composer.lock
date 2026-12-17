@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "aab186322c69bc2523354f94c291d5b9",
+    "content-hash": "b4a14508a4b724b84aa41ca5d42f5a7f",
     "packages": [
         {
             "name": "brick/math",
@@ -3310,7 +3310,7 @@
             "dist": {
                 "type": "path",
                 "url": "packages/sazeh-core",
-                "reference": "f148eb92e45d7384078cf11e88d422da197b33ec"
+                "reference": "77055187605eaedc688f59545fd832e702a2168b"
             },
             "require": {
                 "laravel/framework": "^12.0",
@@ -3352,7 +3352,7 @@
                 "sazeh"
             ],
             "transport-options": {
-                "symlink": true,
+                "symlink": false,
                 "relative": true
             }
         },
@@ -3362,7 +3362,7 @@
             "dist": {
                 "type": "path",
                 "url": "app/Modules/platform-settings",
-                "reference": "9d99d45a1c316d491e99732c1aa61e936f2a8696"
+                "reference": "46751ed8edcdb44ea61abf43f3a4c71849d9a4b7"
             },
             "require": {
                 "illuminate/cache": "^11.0 || ^12.0",
@@ -3400,7 +3400,7 @@
                 "settings"
             ],
             "transport-options": {
-                "symlink": true,
+                "symlink": false,
                 "relative": true
             }
         },

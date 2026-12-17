@@ -63,14 +63,32 @@ class PlatformConfigServiceProvider extends ServiceProvider
             'app/Modules/Api/Http/Controllers/ApiV1Controller.php' => \App\Modules\Api\Http\Controllers\ApiV1Controller::class,
             'packages/sazeh-core/src/Plugins/DomainPluginRegistry.php' => \Sazeh\Core\Plugins\DomainPluginRegistry::class,
             'packages/sazeh-core/src/Http/Middleware/EnsureActiveSubscription.php' => \Sazeh\Core\Http\Middleware\EnsureActiveSubscription::class,
+            'packages/sazeh-core/src/Contracts/PayableContract.php' => \Sazeh\Core\Contracts\PayableContract::class,
+            'packages/sazeh-core/src/Contracts/PaymentGatewayContract.php' => \Sazeh\Core\Contracts\PaymentGatewayContract::class,
+            'app/Modules/Panels/Contracts/PaymentGatewayInterface.php' => \App\Modules\Panels\Contracts\PaymentGatewayInterface::class,
+            'app/Modules/Panels/Models/PaymentGatewaySetting.php' => \App\Modules\Panels\Models\PaymentGatewaySetting::class,
+            'app/Modules/Panels/Models/PanelRules.php' => \App\Modules\Panels\Models\PanelRules::class,
+            'app/Modules/Panels/Models/Panel.php' => \App\Modules\Panels\Models\Panel::class,
+            'app/Modules/Panels/Models/PanelOrder.php' => \App\Modules\Panels\Models\PanelOrder::class,
+            'app/Modules/Panels/Models/PanelTransaction.php' => \App\Modules\Panels\Models\PanelTransaction::class,
+            'app/Modules/Panels/Gateways/SandboxGateway.php' => \App\Modules\Panels\Gateways\SandboxGateway::class,
+            'app/Modules/Panels/Gateways/ZarinpalGateway.php' => \App\Modules\Panels\Gateways\ZarinpalGateway::class,
+            'app/Modules/Panels/Gateways/MelliSadadGateway.php' => \App\Modules\Panels\Gateways\MelliSadadGateway::class,
+            'app/Modules/Panels/Gateways/MellatGateway.php' => \App\Modules\Panels\Gateways\MellatGateway::class,
+            'app/Modules/Panels/Gateways/DatabaseRestGateway.php' => \App\Modules\Panels\Gateways\DatabaseRestGateway::class,
+            'app/Modules/Panels/Services/GatewayManager.php' => \App\Modules\Panels\Services\GatewayManager::class,
+            'app/Modules/Panels/Services/PlanSynchronizer.php' => \App\Modules\Panels\Services\PlanSynchronizer::class,
             'app/Modules/Panels/Services/CouponService.php' => \App\Modules\Panels\Services\CouponService::class,
             'app/Modules/Panels/Services/UnifiedCheckoutService.php' => \App\Modules\Panels\Services\UnifiedCheckoutService::class,
+            'app/Modules/Panels/Services/SubscriptionCheckoutService.php' => \App\Modules\Panels\Services\SubscriptionCheckoutService::class,
             'packages/sazeh-core/src/Seo/SeoManager.php' => \Sazeh\Core\Seo\SeoManager::class,
             'packages/sazeh-core/src/Seo/SitemapRegistry.php' => \Sazeh\Core\Seo\SitemapRegistry::class,
             'packages/sazeh-core/src/Http/Middleware/ApplySeoHeaders.php' => \Sazeh\Core\Http\Middleware\ApplySeoHeaders::class,
             'app/Modules/Seo/Http/Controllers/SeoController.php' => \App\Modules\Seo\Http\Controllers\SeoController::class,
             'packages/sazeh-core/src/Plugins/PluginManifestService.php' => \Sazeh\Core\Plugins\PluginManifestService::class,
             'packages/sazeh-core/src/Plugins/HomeResolverService.php' => \Sazeh\Core\Plugins\HomeResolverService::class,
+            'packages/sazeh-core/src/Tenancy/SubscriptionAccessService.php' => \Sazeh\Core\Tenancy\SubscriptionAccessService::class,
+            'app/Modules/Plugins/Services/LandingContentService.php' => \App\Modules\Plugins\Services\LandingContentService::class,
             'app/Modules/Plugins/Http/Controllers/HomeController.php' => \App\Modules\Plugins\Http\Controllers\HomeController::class,
             'app/Modules/Notifications/Services/SmsManager.php' => \App\Modules\Notifications\Services\SmsManager::class,
             'app/Modules/Notifications/Services/NotificationService.php' => \App\Modules\Notifications\Services\NotificationService::class,
@@ -78,6 +96,7 @@ class PlatformConfigServiceProvider extends ServiceProvider
             'app/Modules/Notifications/Console/CheckExpiringSubscriptionsCommand.php' => \App\Modules\Notifications\Console\CheckExpiringSubscriptionsCommand::class,
             'app/Modules/Plugins/Http/Controllers/AdminPluginsController.php' => \App\Modules\Plugins\Http\Controllers\AdminPluginsController::class,
             'app/Modules/Plugins/Console/MakePluginCommand.php' => \App\Modules\Plugins\Console\MakePluginCommand::class,
+            'app/Modules/Plugins/Console/ResetPluginsCommand.php' => \App\Modules\Plugins\Console\ResetPluginsCommand::class,
         ] as $rel => $cls) {
             $file = base_path($rel);
             if (file_exists($file) && ! class_exists($cls) && ! interface_exists($cls) && ! trait_exists($cls)) {
@@ -91,8 +110,17 @@ class PlatformConfigServiceProvider extends ServiceProvider
         if (class_exists(\App\Modules\Panels\Services\CouponService::class)) {
             $this->app->singleton(\App\Modules\Panels\Services\CouponService::class);
         }
+        $this->ensurePaymentGatewayContractBound();
+        if (class_exists(\App\Modules\Panels\Services\PlanSynchronizer::class)
+            && ! $this->app->bound(\App\Modules\Panels\Services\PlanSynchronizer::class)) {
+            $this->app->singleton(\App\Modules\Panels\Services\PlanSynchronizer::class);
+        }
         if (class_exists(\App\Modules\Panels\Services\UnifiedCheckoutService::class)) {
             $this->app->singleton(\App\Modules\Panels\Services\UnifiedCheckoutService::class);
+        }
+        if (class_exists(\App\Modules\Panels\Services\SubscriptionCheckoutService::class)
+            && ! $this->app->bound(\App\Modules\Panels\Services\SubscriptionCheckoutService::class)) {
+            $this->app->singleton(\App\Modules\Panels\Services\SubscriptionCheckoutService::class);
         }
         if (class_exists(\Sazeh\Core\Events\EventBusService::class)
             && ! $this->app->bound(\Sazeh\Core\Events\EventBusService::class)) {
@@ -122,6 +150,25 @@ class PlatformConfigServiceProvider extends ServiceProvider
             && ! $this->app->bound(\Sazeh\Core\Plugins\HomeResolverService::class)) {
             $this->app->singleton(\Sazeh\Core\Plugins\HomeResolverService::class);
         }
+        if (class_exists(\Sazeh\Core\Tenancy\SubscriptionAccessService::class)
+            && ! $this->app->bound(\Sazeh\Core\Tenancy\SubscriptionAccessService::class)) {
+            $this->app->singleton(\Sazeh\Core\Tenancy\SubscriptionAccessService::class);
+        }
+        if (class_exists(\App\Modules\Panels\Services\GatewayManager::class)
+            && class_exists(\App\Modules\Panels\Services\UnifiedCheckoutService::class)
+            && class_exists(\App\Modules\Panels\Models\PanelOrder::class)) {
+            $registerPanelOrderResolver = static function ($checkout): void {
+                if (method_exists($checkout, 'registerResolver')) {
+                    $checkout->registerResolver('panel_order', static function ($id) {
+                        return \App\Modules\Panels\Models\PanelOrder::with('panel')->find($id);
+                    });
+                }
+            };
+            $this->app->afterResolving(\App\Modules\Panels\Services\UnifiedCheckoutService::class, $registerPanelOrderResolver);
+            if ($this->app->resolved(\App\Modules\Panels\Services\UnifiedCheckoutService::class)) {
+                $registerPanelOrderResolver($this->app->make(\App\Modules\Panels\Services\UnifiedCheckoutService::class));
+            }
+        }
         if (class_exists(\App\Modules\Notifications\Services\SmsManager::class)) {
             $this->app->singleton(\App\Modules\Notifications\Services\SmsManager::class);
             if (interface_exists(\Sazeh\Core\Sms\SmsGateway::class)) {
@@ -135,12 +182,24 @@ class PlatformConfigServiceProvider extends ServiceProvider
             $this->app->singleton(\App\Modules\Notifications\Services\NotificationService::class);
         }
 
+        $pluginDbManagerFile = base_path('packages/sazeh-core/src/Plugins/PluginDatabaseManager.php');
+        if (! class_exists(\Sazeh\Core\Plugins\PluginDatabaseManager::class) && is_file($pluginDbManagerFile)) {
+            require_once $pluginDbManagerFile;
+        }
+        if (class_exists(\Sazeh\Core\Plugins\PluginDatabaseManager::class)
+            && ! $this->app->bound(\Sazeh\Core\Plugins\PluginDatabaseManager::class)) {
+            $this->app->singleton(\Sazeh\Core\Plugins\PluginDatabaseManager::class);
+        }
+
         $this->discoverLocalPlugins();
         $this->appendPilotModulesConfig();
     }
 
     public function boot(): void
     {
+        if ($this->app->bound(\Sazeh\Core\Plugins\PluginDatabaseManager::class)) {
+            $this->app->make(\Sazeh\Core\Plugins\PluginDatabaseManager::class)->registerAllConnections();
+        }
         $this->ensurePilotCoreConfigGroups();
         $this->loadMigrationsFrom(__DIR__ . '/../database/migrations');
         $this->loadRoutesFrom(__DIR__ . '/../routes/admin.php');
@@ -351,6 +410,15 @@ class PlatformConfigServiceProvider extends ServiceProvider
         if ($this->app->runningInConsole() && !$this->app->runningUnitTests()) {
             return;
         }
+        $useCache = !$this->app->runningUnitTests() && class_exists(\Illuminate\Support\Facades\Cache::class);
+        if ($useCache) {
+            try {
+                if (\Illuminate\Support\Facades\Cache::get('sazeh:boot:referral_policy_v1') === '1') {
+                    return;
+                }
+            } catch (\Throwable) {
+            }
+        }
         try {
             if (Schema::hasTable('registration_field_policies')) {
                 $exists = \Illuminate\Support\Facades\DB::table('registration_field_policies')
@@ -366,6 +434,12 @@ class PlatformConfigServiceProvider extends ServiceProvider
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]);
+                }
+                if ($useCache) {
+                    try {
+                        \Illuminate\Support\Facades\Cache::put('sazeh:boot:referral_policy_v1', '1', 3600);
+                    } catch (\Throwable) {
+                    }
                 }
             }
         } catch (\Throwable) {
@@ -553,7 +627,10 @@ class PlatformConfigServiceProvider extends ServiceProvider
                                     ->first(['meta', 'selected_addons']);
                                 if ($lastOrd) {
                                     $meta = !empty($lastOrd->meta) ? json_decode((string) $lastOrd->meta, true) : [];
-                                    $addons = $meta['selected_addons'] ?? ($meta['addons'] ?? []);
+                                    $colAddons = !empty($lastOrd->selected_addons) ? json_decode((string) $lastOrd->selected_addons, true) : [];
+                                    $addons = (is_array($colAddons) && $colAddons !== [])
+                                        ? $colAddons
+                                        : (is_array($meta) ? ($meta['selected_addons'] ?? ($meta['addons'] ?? [])) : []);
                                     if (is_array($addons) && class_exists(\App\Modules\Media\Services\MediaService::class)) {
                                         foreach ($addons as $ad) {
                                             if (is_array($ad) && ($ad['key'] ?? '') === 'extra-storage') {
@@ -637,6 +714,10 @@ class PlatformConfigServiceProvider extends ServiceProvider
                 'file' => 'app/Modules/Plugins/PluginsModule.php',
                 'class' => \App\Modules\Plugins\PluginsModule::class,
             ],
+            'databases' => [
+                'file' => 'app/Modules/Plugins/DatabasesModule.php',
+                'class' => \App\Modules\Plugins\DatabasesModule::class,
+            ],
             'notifications' => [
                 'file' => 'app/Modules/Notifications/NotificationsModule.php',
                 'class' => \App\Modules\Notifications\NotificationsModule::class,
@@ -697,7 +778,11 @@ class PlatformConfigServiceProvider extends ServiceProvider
             return;
         }
 
-        $moduleObj = new $moduleClass();
+        $this->registerModuleObjectInSazehRegistry(new $moduleClass(), $moduleKey, $moduleClass);
+    }
+
+    private function registerModuleObjectInSazehRegistry(object $moduleObj, string $moduleKey, ?string $moduleClass = null): void
+    {
 
         $candidates = [
             'Sazeh\\Core\\Modules\\ModuleRegistry',
@@ -759,11 +844,13 @@ class PlatformConfigServiceProvider extends ServiceProvider
                             $registered = true;
                             break;
                         } catch (\Throwable) {
-                            try {
-                                $instance->{$method}($moduleClass);
-                                $registered = true;
-                                break;
-                            } catch (\Throwable) {
+                            if ($moduleClass !== null) {
+                                try {
+                                    $instance->{$method}($moduleClass);
+                                    $registered = true;
+                                    break;
+                                } catch (\Throwable) {
+                                }
                             }
                         }
                     }
@@ -832,6 +919,182 @@ class PlatformConfigServiceProvider extends ServiceProvider
         }
     }
 
+    private function syncDomainPluginsToModuleRegistry(): void
+    {
+        $dbModuleFile = base_path('app/Modules/Plugins/DatabasesModule.php');
+        if (is_file($dbModuleFile) && ! class_exists(\App\Modules\Plugins\DatabasesModule::class)) {
+            require_once $dbModuleFile;
+        }
+        if (class_exists(\App\Modules\Plugins\DatabasesModule::class)) {
+            $this->registerModuleInSazehRegistry(\App\Modules\Plugins\DatabasesModule::class, 'databases');
+        }
+
+        try {
+            if (! $this->app->bound(\Sazeh\Core\Plugins\DomainPluginRegistry::class)
+                || ! class_exists(\Sazeh\Core\Modules\Module::class)) {
+                return;
+            }
+
+            /** @var \Sazeh\Core\Plugins\DomainPluginRegistry $pluginRegistry */
+            $pluginRegistry = $this->app->make(\Sazeh\Core\Plugins\DomainPluginRegistry::class);
+
+            foreach ($pluginRegistry->all() as $plugin) {
+                if (! is_object($plugin) || ! method_exists($plugin, 'key')) {
+                    continue;
+                }
+
+                $pluginKey = trim((string) $plugin->key());
+                if ($pluginKey === '') {
+                    continue;
+                }
+
+                // Prefer a dedicated <Name>Module class if the plugin ships one
+                $refPlugin = new \ReflectionObject($plugin);
+                $ns = $refPlugin->getNamespaceName();
+                $short = $refPlugin->getShortName();
+                $baseName = str_ends_with($short, 'Plugin') ? substr($short, 0, -6) : $short;
+                $moduleClass = $ns !== '' ? ($ns . '\\' . $baseName . 'Module') : ($baseName . 'Module');
+                $moduleFile = dirname((string) $refPlugin->getFileName()) . '/' . $baseName . 'Module.php';
+                if (! class_exists($moduleClass) && is_file($moduleFile)) {
+                    require_once $moduleFile;
+                }
+                if (class_exists($moduleClass) && is_subclass_of($moduleClass, \Sazeh\Core\Modules\Module::class)) {
+                    $this->registerModuleInSazehRegistry($moduleClass, $pluginKey);
+                    continue;
+                }
+
+                // Otherwise build a dynamic Module adapter from manifest pages and menus
+                $manifest = method_exists($plugin, 'manifest') ? (array) $plugin->manifest() : [];
+                $pluginTitle = trim((string) ($manifest['name'] ?? (method_exists($plugin, 'title') ? $plugin->title() : $pluginKey)));
+                if ($pluginTitle === '') {
+                    $pluginTitle = $pluginKey;
+                }
+
+                $rawPages = isset($manifest['pages']) && is_array($manifest['pages']) ? $manifest['pages'] : [];
+                $rawMenus = isset($manifest['menus']) && is_array($manifest['menus']) ? $manifest['menus'] : [];
+
+                $pages = [];
+                $seenPages = [];
+                foreach (array_merge($rawPages, $rawMenus) as $entry) {
+                    if (! is_array($entry)) {
+                        continue;
+                    }
+                    $route = trim((string) ($entry['route'] ?? ''));
+                    if ($route === '') {
+                        continue;
+                    }
+                    $entryKey = trim((string) ($entry['key'] ?? ''));
+                    $panel = trim((string) ($entry['panel'] ?? ''));
+                    if ($panel === '') {
+                        $panel = (str_starts_with($entryKey, 'p.') || str_starts_with($route, 'admin.'))
+                            ? 'platform'
+                            : 'workspace';
+                    }
+                    $sig = $panel . '|' . $route;
+                    if (isset($seenPages[$sig])) {
+                        continue;
+                    }
+                    $seenPages[$sig] = true;
+
+                    $title = trim((string) ($entry['title'] ?? $pluginTitle));
+                    $hasPermKey = array_key_exists('permission', $entry);
+                    $permission = $hasPermKey
+                        ? ($entry['permission'] !== null && $entry['permission'] !== '' ? (string) $entry['permission'] : null)
+                        : ($panel === 'platform' ? 'platform-config.view' : null);
+
+                    $pages[] = [
+                        'route' => $route,
+                        'panel' => $panel,
+                        'title' => $title !== '' ? $title : $pluginTitle,
+                        'permission' => $permission,
+                    ];
+                }
+
+                if ($pages === []) {
+                    continue;
+                }
+
+                $menus = [];
+                foreach ($rawMenus as $idx => $entry) {
+                    if (! is_array($entry)) {
+                        continue;
+                    }
+                    $route = trim((string) ($entry['route'] ?? ''));
+                    if ($route === '') {
+                        continue;
+                    }
+                    $entryKey = trim((string) ($entry['key'] ?? ($pluginKey . '.' . $idx)));
+                    $panel = trim((string) ($entry['panel'] ?? ''));
+                    if ($panel === '') {
+                        $panel = (str_starts_with($entryKey, 'p.') || str_starts_with($route, 'admin.'))
+                            ? 'platform'
+                            : 'workspace';
+                    }
+                    $menus[] = [
+                        'key' => $entryKey,
+                        'panel' => $panel,
+                        'title' => trim((string) ($entry['title'] ?? $pluginTitle)) ?: $pluginTitle,
+                        'icon' => trim((string) ($entry['icon'] ?? 'box')) ?: 'box',
+                        'route' => $route,
+                        'sort' => (int) ($entry['sort'] ?? (40 + $idx)),
+                    ];
+                }
+
+                $adapter = new class ($pluginKey, $pluginTitle, $pages, $menus) extends \Sazeh\Core\Modules\Module {
+                    /**
+                     * @param array<int, array<string, mixed>> $pages
+                     * @param array<int, array<string, mixed>> $menus
+                     */
+                    public function __construct(
+                        private readonly string $pluginKey,
+                        private readonly string $pluginTitle,
+                        private readonly array $pages,
+                        private readonly array $menus,
+                    ) {
+                    }
+
+                    public function key(): string
+                    {
+                        return $this->pluginKey;
+                    }
+
+                    public function title(): string
+                    {
+                        return $this->pluginTitle;
+                    }
+
+                    public function permissions(): array
+                    {
+                        return [];
+                    }
+
+                    public function pages(): array
+                    {
+                        return $this->pages;
+                    }
+
+                    public function menu(): array
+                    {
+                        return $this->menus;
+                    }
+
+                    public function views(): ?string
+                    {
+                        return null;
+                    }
+
+                    public function routes(): ?string
+                    {
+                        return null;
+                    }
+                };
+
+                $this->registerModuleObjectInSazehRegistry($adapter, $pluginKey);
+            }
+        } catch (\Throwable) {
+        }
+    }
+
     public static function syncPluginsToPlatformConfig(): void
     {
         try {
@@ -886,6 +1149,35 @@ class PlatformConfigServiceProvider extends ServiceProvider
         }
     }
 
+    private function ensurePaymentGatewayContractBound(): void
+    {
+        foreach ([
+            'packages/sazeh-core/src/Contracts/PayableContract.php' => \Sazeh\Core\Contracts\PayableContract::class,
+            'packages/sazeh-core/src/Contracts/PaymentGatewayContract.php' => \Sazeh\Core\Contracts\PaymentGatewayContract::class,
+            'app/Modules/Panels/Contracts/PaymentGatewayInterface.php' => \App\Modules\Panels\Contracts\PaymentGatewayInterface::class,
+            'app/Modules/Panels/Models/PaymentGatewaySetting.php' => \App\Modules\Panels\Models\PaymentGatewaySetting::class,
+            'app/Modules/Panels/Gateways/SandboxGateway.php' => \App\Modules\Panels\Gateways\SandboxGateway::class,
+            'app/Modules/Panels/Services/GatewayManager.php' => \App\Modules\Panels\Services\GatewayManager::class,
+        ] as $rel => $sym) {
+            $path = base_path($rel);
+            if (is_file($path) && ! class_exists($sym) && ! interface_exists($sym)) {
+                require_once $path;
+            }
+        }
+
+        if (class_exists(\App\Modules\Panels\Services\GatewayManager::class)
+            && ! $this->app->bound(\App\Modules\Panels\Services\GatewayManager::class)) {
+            $this->app->singleton(\App\Modules\Panels\Services\GatewayManager::class);
+        }
+
+        if (interface_exists(\Sazeh\Core\Contracts\PaymentGatewayContract::class)
+            && class_exists(\App\Modules\Panels\Services\GatewayManager::class)) {
+            $this->app->bind(\Sazeh\Core\Contracts\PaymentGatewayContract::class, static function ($app) {
+                return $app->make(\App\Modules\Panels\Services\GatewayManager::class)->resolve();
+            });
+        }
+    }
+
     private function bootPilotFoundation(): void
     {
         foreach ([
@@ -896,6 +1188,8 @@ class PlatformConfigServiceProvider extends ServiceProvider
             'app/Modules/Seo/Http/Controllers/SeoController.php' => \App\Modules\Seo\Http\Controllers\SeoController::class,
             'packages/sazeh-core/src/Plugins/PluginManifestService.php' => \Sazeh\Core\Plugins\PluginManifestService::class,
             'packages/sazeh-core/src/Plugins/HomeResolverService.php' => \Sazeh\Core\Plugins\HomeResolverService::class,
+            'packages/sazeh-core/src/Tenancy/SubscriptionAccessService.php' => \Sazeh\Core\Tenancy\SubscriptionAccessService::class,
+            'app/Modules/Plugins/Services/LandingContentService.php' => \App\Modules\Plugins\Services\LandingContentService::class,
             'app/Modules/Plugins/Http/Controllers/HomeController.php' => \App\Modules\Plugins\Http\Controllers\HomeController::class,
             'packages/sazeh-core/src/Http/Middleware/EnsureActiveSubscription.php' => \Sazeh\Core\Http\Middleware\EnsureActiveSubscription::class,
             'app/Modules/Panels/Services/CouponService.php' => \App\Modules\Panels\Services\CouponService::class,
@@ -909,6 +1203,7 @@ class PlatformConfigServiceProvider extends ServiceProvider
             'app/Modules/Notifications/Console/CheckExpiringSubscriptionsCommand.php' => \App\Modules\Notifications\Console\CheckExpiringSubscriptionsCommand::class,
             'app/Modules/Plugins/Http/Controllers/AdminPluginsController.php' => \App\Modules\Plugins\Http\Controllers\AdminPluginsController::class,
             'app/Modules/Plugins/Console/MakePluginCommand.php' => \App\Modules\Plugins\Console\MakePluginCommand::class,
+            'app/Modules/Plugins/Console/ResetPluginsCommand.php' => \App\Modules\Plugins\Console\ResetPluginsCommand::class,
         ] as $rel => $cls) {
             $file = base_path($rel);
             if (file_exists($file) && ! class_exists($cls)) {
@@ -930,6 +1225,8 @@ class PlatformConfigServiceProvider extends ServiceProvider
             && ! $this->app->bound(\App\Modules\Notifications\Services\NotificationService::class)) {
             $this->app->singleton(\App\Modules\Notifications\Services\NotificationService::class);
         }
+        // تضمین اتصال قرارداد PaymentGatewayContract هسته به GatewayManager (حتی اگر SazehServiceProvider دیرتر register شده باشد)
+        $this->ensurePaymentGatewayContractBound();
         if (class_exists(\Sazeh\Core\Plugins\PluginManifestService::class)
             && ! $this->app->bound(\Sazeh\Core\Plugins\PluginManifestService::class)) {
             $this->app->singleton(\Sazeh\Core\Plugins\PluginManifestService::class);
@@ -945,6 +1242,10 @@ class PlatformConfigServiceProvider extends ServiceProvider
         if (class_exists(\Sazeh\Core\Plugins\HomeResolverService::class)
             && ! $this->app->bound(\Sazeh\Core\Plugins\HomeResolverService::class)) {
             $this->app->singleton(\Sazeh\Core\Plugins\HomeResolverService::class);
+        }
+        if (class_exists(\Sazeh\Core\Tenancy\SubscriptionAccessService::class)
+            && ! $this->app->bound(\Sazeh\Core\Tenancy\SubscriptionAccessService::class)) {
+            $this->app->singleton(\Sazeh\Core\Tenancy\SubscriptionAccessService::class);
         }
 
         try {
@@ -999,8 +1300,12 @@ class PlatformConfigServiceProvider extends ServiceProvider
             $this->loadRoutesFrom($notificationRoutes);
         }
         $pluginRoutes = base_path('app/Modules/Plugins/routes.php');
-        if (file_exists($pluginRoutes) && ! \Illuminate\Support\Facades\Route::has('admin.plugins.index')) {
+        if (file_exists($pluginRoutes) && (! \Illuminate\Support\Facades\Route::has('admin.plugins.index') || ! \Illuminate\Support\Facades\Route::has('admin.plugins.database.save') || ! \Illuminate\Support\Facades\Route::has('admin.databases.index'))) {
             $this->loadRoutesFrom($pluginRoutes);
+            $routeCol = \Illuminate\Support\Facades\Route::getRoutes();
+            if (method_exists($routeCol, 'refreshNameLookups')) {
+                $routeCol->refreshNameLookups();
+            }
         }
         $seoRoutes = base_path('app/Modules/Seo/routes.php');
         if (file_exists($seoRoutes) && ! \Illuminate\Support\Facades\Route::has('sazeh.seo.robots')) {
@@ -1025,6 +1330,7 @@ class PlatformConfigServiceProvider extends ServiceProvider
                 \App\Modules\Wallet\Console\ReleaseMaturedCommissionsCommand::class,
                 \App\Modules\Notifications\Console\CheckExpiringSubscriptionsCommand::class,
                 \App\Modules\Plugins\Console\MakePluginCommand::class,
+                \App\Modules\Plugins\Console\ResetPluginsCommand::class,
             ] as $cmdClass) {
                 if (class_exists($cmdClass)) {
                     $consoleCmds[] = $cmdClass;
@@ -1126,6 +1432,8 @@ class PlatformConfigServiceProvider extends ServiceProvider
             } catch (\Throwable) {
             }
 
+            $this->ensurePaymentGatewayContractBound();
+            $this->syncDomainPluginsToModuleRegistry();
             self::syncPluginsToPlatformConfig();
 
             try {
@@ -1151,6 +1459,7 @@ class PlatformConfigServiceProvider extends ServiceProvider
             } catch (\Throwable) {
             }
         });
+        $this->syncDomainPluginsToModuleRegistry();
         self::syncPluginsToPlatformConfig();
     }
 
@@ -1161,6 +1470,16 @@ class PlatformConfigServiceProvider extends ServiceProvider
             return;
         }
         $syncedInRequest = true;
+
+        $useCache = !$this->app->runningUnitTests() && class_exists(\Illuminate\Support\Facades\Cache::class);
+        if ($useCache) {
+            try {
+                if (\Illuminate\Support\Facades\Cache::get('sazeh:boot:pilot_menus_synced_v1') === '1') {
+                    return;
+                }
+            } catch (\Throwable) {
+            }
+        }
 
         try {
             if (!Schema::hasTable('core_menu_items')) {
@@ -1273,6 +1592,10 @@ class PlatformConfigServiceProvider extends ServiceProvider
                     'icon' => 'box', 'route' => 'admin.plugins.index', 'permission' => 'platform-config.view', 'sort' => 43, 'module' => 'plugins',
                 ],
                 [
+                    'panel' => 'platform', 'key' => 'p.databases', 'title' => 'مدیریت دیتابیس‌ها',
+                    'icon' => 'box', 'route' => 'admin.databases.index', 'permission' => 'platform-config.view', 'sort' => 44, 'module' => 'databases',
+                ],
+                [
                     'panel' => 'platform', 'key' => 'p.notifications', 'title' => 'اعلان‌ها و پیامک',
                     'icon' => 'bell', 'route' => 'admin.notifications.index', 'permission' => 'platform-config.view', 'sort' => 78, 'module' => 'notifications',
                 ],
@@ -1282,11 +1605,12 @@ class PlatformConfigServiceProvider extends ServiceProvider
                 ],
             ];
 
+            $insertedAny = false;
             foreach ($defaults as $row) {
                 if (isset($existingSet[$row['key']])) {
                     continue;
                 }
-                \Illuminate\Support\Facades\DB::table('core_menu_items')->insert([
+                $newId = \Illuminate\Support\Facades\DB::table('core_menu_items')->insertGetId([
                     'panel' => $row['panel'],
                     'key' => $row['key'],
                     'parent_id' => null,
@@ -1306,6 +1630,85 @@ class PlatformConfigServiceProvider extends ServiceProvider
                     'updated_at' => $now,
                     'deleted_at' => null,
                 ]);
+                $insertedAny = true;
+
+                // همگام‌سازی نقش‌های آیتم مدیریت دیتابیس‌ها با آیتم افزونه‌های دامنه در صورت وجود پیوت نقش
+                if ($row['key'] === 'p.databases' && $newId && Schema::hasTable('core_menu_item_role')) {
+                    $pluginsMenuId = \Illuminate\Support\Facades\DB::table('core_menu_items')
+                        ->where('key', 'p.plugins')
+                        ->whereNull('deleted_at')
+                        ->value('id');
+                    if ($pluginsMenuId) {
+                        $roleIds = \Illuminate\Support\Facades\DB::table('core_menu_item_role')
+                            ->where('menu_item_id', $pluginsMenuId)
+                            ->pluck('role_id')
+                            ->all();
+                        foreach ($roleIds as $rid) {
+                            \Illuminate\Support\Facades\DB::table('core_menu_item_role')->insertOrIgnore([
+                                'menu_item_id' => $newId,
+                                'role_id' => $rid,
+                            ]);
+                        }
+                    }
+                }
+            }
+
+            // اگر p.databases از نسخه قبلی بدون نقش یا بدون گروه والد درج شده بود، نقش‌ها و گروه والد را با p.plugins همگام کن
+            $dbMenu = \Illuminate\Support\Facades\DB::table('core_menu_items')
+                ->where('key', 'p.databases')
+                ->whereNull('deleted_at')
+                ->first(['id', 'parent_id', 'is_active']);
+            $pluginsMenu = \Illuminate\Support\Facades\DB::table('core_menu_items')
+                ->where('key', 'p.plugins')
+                ->whereNull('deleted_at')
+                ->first(['id', 'parent_id']);
+            if ($dbMenu && $pluginsMenu) {
+                if ($dbMenu->parent_id === null && $pluginsMenu->parent_id !== null && $insertedAny) {
+                    \Illuminate\Support\Facades\DB::table('core_menu_items')
+                        ->where('id', $dbMenu->id)
+                        ->update(['parent_id' => $pluginsMenu->parent_id, 'updated_at' => $now]);
+                }
+                if (Schema::hasTable('core_menu_item_role')) {
+                    $dbRoleCount = \Illuminate\Support\Facades\DB::table('core_menu_item_role')
+                        ->where('menu_item_id', $dbMenu->id)
+                        ->count();
+                    if ($dbRoleCount === 0) {
+                        $pluginRoleIds = \Illuminate\Support\Facades\DB::table('core_menu_item_role')
+                            ->where('menu_item_id', $pluginsMenu->id)
+                            ->pluck('role_id')
+                            ->all();
+                        foreach ($pluginRoleIds as $rid) {
+                            \Illuminate\Support\Facades\DB::table('core_menu_item_role')->insertOrIgnore([
+                                'menu_item_id' => $dbMenu->id,
+                                'role_id' => $rid,
+                            ]);
+                            $insertedAny = true;
+                        }
+                    }
+                }
+            }
+
+            if ($insertedAny && class_exists(\Illuminate\Support\Facades\Cache::class)) {
+                foreach ([
+                    'sazeh.menu.platform',
+                    'sazeh.menus.platform',
+                    'core_menu_items.platform',
+                    'sazeh:dash_menu_flags_v1_platform',
+                    'sazeh:dash_menu_flags_v1_workspace',
+                    'sazeh:dash_menu_flags_v1_platform_routes',
+                    'sazeh:dash_menu_flags_v1_workspace_routes',
+                ] as $ck) {
+                    try {
+                        \Illuminate\Support\Facades\Cache::forget($ck);
+                    } catch (\Throwable) {
+                    }
+                }
+            }
+            if ($useCache) {
+                try {
+                    \Illuminate\Support\Facades\Cache::put('sazeh:boot:pilot_menus_synced_v1', '1', 3600);
+                } catch (\Throwable) {
+                }
             }
         } catch (\Throwable) {
         }
@@ -1757,6 +2160,275 @@ class PlatformConfigServiceProvider extends ServiceProvider
                 ];
             }
         }
+        if (! isset($groups['landing'])) {
+            $bodyOptions = class_exists(\App\Modules\Plugins\Services\LandingContentService::class)
+                ? \App\Modules\Plugins\Services\LandingContentService::availableBodyOptions()
+                : [
+                    'blade:default' => 'قالب پیش‌فرض معرفی — resources/views/landing/default.blade.php',
+                    'blade:minimal' => 'قالب مینیمال — resources/views/landing/minimal.blade.php',
+                    'blade:plugin-focus' => 'قالب معرفی افزونه — resources/views/landing/plugin-focus.blade.php',
+                    'inline' => 'محتوای HTML سفارشی مستقیم',
+                ];
+
+            $groups['landing'] = [
+                'label' => '۱۶. صفحه معرفی اول سایت (لندینگ و فوتر)',
+                'description' => 'تنظیم صفحه معرفی قبل از ورود (/)، انتخاب یا آپلود فایل بخش میانی، دکمه آدمک ورود و فوتر تماس با مالک و پیام‌رسان‌ها',
+                'fields' => [
+                    'body_file' => [
+                        'label' => 'فایل بخش میانی صفحه معرفی',
+                        'type' => 'select',
+                        'default' => 'blade:default',
+                        'options' => $bodyOptions,
+                        'description' => 'هر فایل .blade.php یا .html که در پوشه resources/views/landing/ قرار دهید یا در فیلد زیر آپلود کنید، خودکار در این فهرست ظاهر می‌شود.',
+                    ],
+                    'body_html_upload' => [
+                        'label' => 'آپلود فایل HTML جدید برای بخش میانی (اختیاری)',
+                        'type' => 'html_file',
+                        'default' => '',
+                        'description' => 'پسوند مجاز: .html یا .htm (حداکثر ۵۱۲ کیلوبایت). پس از ذخیره، به‌صورت امن پاکسازی و خودکار فعال می‌شود.',
+                    ],
+                    'override_plugin_home' => [
+                        'label' => 'نمایش همیشه صفحه معرفی در صفحه اول (حتی با افزونه دارای homeRoute)',
+                        'type' => 'boolean',
+                        'default' => false,
+                        'description' => 'اگر فعال باشد، نشانی ریشه (/) همیشه این صفحه معرفی را قبل از ورود و قبل از صفحه افزونه نمایش می‌دهد.',
+                    ],
+                    'show_plans_section' => [
+                        'label' => 'نمایش بخش پلن‌های اشتراک در صفحه معرفی',
+                        'type' => 'boolean',
+                        'default' => true,
+                    ],
+                    'accent_color' => [
+                        'label' => 'رنگ اصلی صفحه معرفی (Hex)',
+                        'type' => 'color',
+                        'default' => '#0369a1',
+                    ],
+                    'login_button_label' => [
+                        'label' => 'متن کنار آیکن آدمک ورود (بالای صفحه)',
+                        'type' => 'text',
+                        'default' => 'ورود به حساب',
+                        'validation' => 'nullable|string|max:40',
+                    ],
+                    'logo_url' => [
+                        'label' => 'لوگوی هدر و فوتر (اختیاری)',
+                        'type' => 'image',
+                        'default' => '',
+                    ],
+                    'hero_image' => [
+                        'label' => 'تصویر اصلی معرفی (اختیاری · در صورت خالی بودن نمای گرافیکی نمایش داده می‌شود)',
+                        'type' => 'image',
+                        'default' => '',
+                    ],
+                    'hero_kicker' => [
+                        'label' => 'تیتر کوچک بالای عنوان (Kicker)',
+                        'type' => 'text',
+                        'default' => 'پلتفرم جامع و افزونه‌پذیر',
+                        'validation' => 'nullable|string|max:120',
+                    ],
+                    'hero_title' => [
+                        'label' => 'عنوان اصلی معرفی پلاگین / سامانه',
+                        'type' => 'text',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:180',
+                        'description' => 'در صورت خالی بودن، به‌صورت خودکار نام افزونه فعال یا نام سایت نمایش داده می‌شود.',
+                    ],
+                    'hero_subtitle' => [
+                        'label' => 'توضیح کوتاه معرفی (زیر عنوان اصلی)',
+                        'type' => 'textarea',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:800',
+                    ],
+                    'cta_primary_label' => [
+                        'label' => 'متن دکمه اصلی',
+                        'type' => 'text',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:60',
+                    ],
+                    'cta_primary_url' => [
+                        'label' => 'لینک دکمه اصلی (خالی = پلن‌ها یا ورود)',
+                        'type' => 'url',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:300',
+                    ],
+                    'cta_secondary_label' => [
+                        'label' => 'متن دکمه دوم',
+                        'type' => 'text',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:60',
+                    ],
+                    'cta_secondary_url' => [
+                        'label' => 'لینک دکمه دوم (مثلاً #features یا /login)',
+                        'type' => 'url',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:300',
+                    ],
+                    'feature_1_title' => [
+                        'label' => 'عنوان قابلیت ۱',
+                        'type' => 'text',
+                        'default' => 'معماری ماژولار و قابل توسعه',
+                        'validation' => 'nullable|string|max:120',
+                    ],
+                    'feature_1_desc' => [
+                        'label' => 'توضیح قابلیت ۱',
+                        'type' => 'textarea',
+                        'default' => 'افزونه‌های تخصصی بدون وابستگی و با دیتابیس مشترک یا اختصاصی به‌سادگی فعال و مدیریت می‌شوند.',
+                        'validation' => 'nullable|string|max:400',
+                    ],
+                    'feature_2_title' => [
+                        'label' => 'عنوان قابلیت ۲',
+                        'type' => 'text',
+                        'default' => 'نقش‌ها و دسترسی‌های دقیق',
+                        'validation' => 'nullable|string|max:120',
+                    ],
+                    'feature_2_desc' => [
+                        'label' => 'توضیح قابلیت ۲',
+                        'type' => 'textarea',
+                        'default' => 'تفکیک کامل سطح دسترسی مالک، تیم هر فضای کاری و کاربران با صفحه شروع اختصاصی هر نقش.',
+                        'validation' => 'nullable|string|max:400',
+                    ],
+                    'feature_3_title' => [
+                        'label' => 'عنوان قابلیت ۳',
+                        'type' => 'text',
+                        'default' => 'ورود امن با رمز و کد پیامکی',
+                        'validation' => 'nullable|string|max:120',
+                    ],
+                    'feature_3_desc' => [
+                        'label' => 'توضیح قابلیت ۳',
+                        'type' => 'textarea',
+                        'default' => 'احراز هویت دوحالته، تایید پیامکی، لاگ امنیتی و محافظت کامل از نشست کاربران.',
+                        'validation' => 'nullable|string|max:400',
+                    ],
+                    'feature_4_title' => [
+                        'label' => 'عنوان قابلیت ۴',
+                        'type' => 'text',
+                        'default' => 'اشتراک، کیف پول و درگاه یکپارچه',
+                        'validation' => 'nullable|string|max:120',
+                    ],
+                    'feature_4_desc' => [
+                        'label' => 'توضیح قابلیت ۴',
+                        'type' => 'textarea',
+                        'default' => 'مدیریت خودکار دوره‌های اشتراک، سهمیه فضا و کاربران، کد تخفیف و اتصال به درگاه‌های بانکی.',
+                        'validation' => 'nullable|string|max:400',
+                    ],
+                    'custom_body_html' => [
+                        'label' => 'کد HTML سفارشی بخش میانی (وقتی گزینه «محتوای HTML سفارشی مستقیم» انتخاب باشد)',
+                        'type' => 'textarea',
+                        'code' => true,
+                        'default' => '',
+                        'validation' => 'nullable|string|max:200000',
+                        'description' => 'کدهای ناامن مانند script و رویدادهای inline به‌صورت خودکار حذف می‌شوند.',
+                    ],
+                    'footer_about' => [
+                        'label' => 'توضیح کوتاه فوتر (درباره مالک / مجموعه)',
+                        'type' => 'textarea',
+                        'default' => 'پاسخگویی سریع، پشتیبانی مستقیم و ارائه خدمات یکپارچه برای تیم‌ها و کسب‌وکارها.',
+                        'validation' => 'nullable|string|max:500',
+                    ],
+                    'owner_name' => [
+                        'label' => 'نام مالک / مجموعه در فوتر',
+                        'type' => 'text',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:120',
+                    ],
+                    'contact_phone' => [
+                        'label' => 'تلفن ثابت پشتیبانی',
+                        'type' => 'text',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:40',
+                    ],
+                    'contact_mobile' => [
+                        'label' => 'شماره موبایل مالک / پشتیبانی',
+                        'type' => 'text',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:40',
+                    ],
+                    'contact_email' => [
+                        'label' => 'ایمیل تماس',
+                        'type' => 'email',
+                        'default' => '',
+                        'validation' => 'nullable|email|max:140',
+                    ],
+                    'working_hours' => [
+                        'label' => 'ساعات پاسخگویی',
+                        'type' => 'text',
+                        'default' => 'شنبه تا چهارشنبه ۹ تا ۱۸',
+                        'validation' => 'nullable|string|max:160',
+                    ],
+                    'contact_address' => [
+                        'label' => 'نشانی پستی / دفتر (اختیاری)',
+                        'type' => 'textarea',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:400',
+                    ],
+                    'social_bale' => [
+                        'label' => 'آدرس یا آیدی بله (Bale)',
+                        'type' => 'url',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:255',
+                        'description' => 'مثال: https://ble.ir/username یا @username',
+                    ],
+                    'social_telegram' => [
+                        'label' => 'آدرس یا آیدی تلگرام (Telegram)',
+                        'type' => 'url',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:255',
+                        'description' => 'مثال: https://t.me/username یا @username',
+                    ],
+                    'social_eitaa' => [
+                        'label' => 'آدرس یا آیدی ایتا (Eitaa)',
+                        'type' => 'url',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:255',
+                        'description' => 'مثال: https://eitaa.com/username یا @username',
+                    ],
+                    'social_rubika' => [
+                        'label' => 'آدرس یا آیدی روبیکا (Rubika)',
+                        'type' => 'url',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:255',
+                        'description' => 'مثال: https://rubika.ir/username یا @username',
+                    ],
+                    'social_whatsapp' => [
+                        'label' => 'شماره یا لینک واتساپ (WhatsApp)',
+                        'type' => 'url',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:255',
+                        'description' => 'مثال: 09120000000 یا https://wa.me/989120000000',
+                    ],
+                    'social_instagram' => [
+                        'label' => 'آدرس یا آیدی اینستاگرام (Instagram)',
+                        'type' => 'url',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:255',
+                        'description' => 'مثال: @username یا https://instagram.com/username',
+                    ],
+                    'social_custom_label' => [
+                        'label' => 'عنوان لینک اجتماعی سفارشی (مثلاً سروش / آپارات)',
+                        'type' => 'text',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:60',
+                    ],
+                    'social_custom_url' => [
+                        'label' => 'آدرس لینک اجتماعی سفارشی',
+                        'type' => 'url',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:255',
+                    ],
+                    'sync_contact_module' => [
+                        'label' => 'ادغام خودکار کانال‌های ثبت‌شده در ماژول «تماس با ما»',
+                        'type' => 'boolean',
+                        'default' => true,
+                        'description' => 'در صورت فعال بودن، اگر فیلدهای بالا خالی باشند از اطلاعات صفحه تماس پلتفرم خوانده می‌شود.',
+                    ],
+                    'footer_copyright' => [
+                        'label' => 'متن کپی‌رایت پایین فوتر (اختیاری)',
+                        'type' => 'text',
+                        'default' => '',
+                        'validation' => 'nullable|string|max:200',
+                    ],
+                ],
+            ];
+        }
         config(['platform-config.groups' => $groups]);
     }
 
@@ -1766,6 +2438,28 @@ class PlatformConfigServiceProvider extends ServiceProvider
             return;
         }
 
+        $useCache = !$this->app->runningUnitTests() && class_exists(\Illuminate\Support\Facades\Cache::class);
+        if ($useCache) {
+            try {
+                $cached = \Illuminate\Support\Facades\Cache::get('sazeh:boot:auth_config_v1');
+                if (is_array($cached)) {
+                    $encPwd = $cached['_smtp_password_enc'] ?? null;
+                    unset($cached['_smtp_password_enc']);
+                    if (is_string($encPwd) && $encPwd !== '') {
+                        try {
+                            $cached['mail.mailers.smtp.password'] = \Illuminate\Support\Facades\Crypt::decryptString($encPwd);
+                        } catch (\Throwable) {
+                        }
+                    }
+                    if ($cached !== []) {
+                        config($cached);
+                    }
+                    return;
+                }
+            } catch (\Throwable) {
+            }
+        }
+
         try {
             if (!Schema::hasTable('platform_settings')) {
                 return;
@@ -1773,13 +2467,12 @@ class PlatformConfigServiceProvider extends ServiceProvider
 
             /** @var SettingsService $settings */
             $settings = $this->app->make(SettingsService::class);
+            $cfgMap = [];
 
             $publicRegistration = $settings->get('auth', 'public_registration', null);
             if ($publicRegistration !== null) {
                 $isPublic = filter_var($publicRegistration, FILTER_VALIDATE_BOOLEAN);
-                config([
-                    'sazeh.registration.mode' => $isPublic ? 'public' : 'closed',
-                ]);
+                $cfgMap['sazeh.registration.mode'] = $isPublic ? 'public' : 'closed';
             }
 
             $loginMethod = $settings->get('auth', 'login_method', null);
@@ -1791,35 +2484,31 @@ class PlatformConfigServiceProvider extends ServiceProvider
                 if (!$allowOtp && !$allowPassword) {
                     $allowPassword = true;
                 }
-                config([
-                    'sazeh.login.otp' => $allowOtp,
-                    'sazeh.login.password' => $allowPassword,
-                    'sazeh.login.method' => $method,
-                ]);
+                $cfgMap['sazeh.login.otp'] = $allowOtp;
+                $cfgMap['sazeh.login.password'] = $allowPassword;
+                $cfgMap['sazeh.login.method'] = $method;
             }
 
             $captchaEnabled = $settings->get('auth', 'captcha_enabled', null);
             if ($captchaEnabled !== null) {
-                config([
-                    'sazeh.login.captcha' => filter_var($captchaEnabled, FILTER_VALIDATE_BOOLEAN),
-                ]);
+                $cfgMap['sazeh.login.captcha'] = filter_var($captchaEnabled, FILTER_VALIDATE_BOOLEAN);
             }
 
             $tenancyMode = $settings->get('operating_mode', 'tenancy_mode', null);
             if (is_string($tenancyMode) && $tenancyMode !== '') {
-                config(['sazeh.operating_mode' => $tenancyMode]);
+                $cfgMap['sazeh.operating_mode'] = $tenancyMode;
             }
 
             $siteName = $settings->get('general', 'site_name', null);
             if (is_string($siteName) && $siteName !== '') {
-                config(['app.name' => $siteName]);
+                $cfgMap['app.name'] = $siteName;
             }
 
             $uiFont = strtolower(trim((string) $settings->get('general', 'ui_font_family', 'vazirmatn'), " \t\n\r\0\x0B\"\x27"));
             if (!in_array($uiFont, ['vazirmatn', 'sahel', 'shabnam'], true)) {
                 $uiFont = 'vazirmatn';
             }
-            config(['sazeh.ui_font' => $uiFont]);
+            $cfgMap['sazeh.ui_font'] = $uiFont;
 
             $fsDefaults = [
                 'h1' => 19.0, 'h2' => 16.0, 'h3' => 14.5,
@@ -1832,7 +2521,7 @@ class PlatformConfigServiceProvider extends ServiceProvider
                 $numFs = is_numeric($rawFs) ? (float) $rawFs : $fDef;
                 $fsSizes[$fk] = round(max(10.5, min(28.0, $numFs)), 1);
             }
-            config(['sazeh.ui_font_sizes' => $fsSizes]);
+            $cfgMap['sazeh.ui_font_sizes'] = $fsSizes;
 
             $normHex = static function ($v): ?string {
                 $v = trim((string) $v, " \t\n\r\0\x0B\"'");
@@ -1854,56 +2543,45 @@ class PlatformConfigServiceProvider extends ServiceProvider
             $userSide = $normHex($settings->get('general', 'user_sidebar_color', null));
 
             if ($ownerPri !== null) {
-                config(['sazeh.panels.platform.color' => $ownerPri]);
+                $cfgMap['sazeh.panels.platform.color'] = $ownerPri;
             }
             if ($ownerSide !== null) {
-                config(['sazeh.panels.platform.sidebar' => $ownerSide]);
+                $cfgMap['sazeh.panels.platform.sidebar'] = $ownerSide;
             }
             if ($buyerPri !== null) {
-                config(['sazeh.panels.workspace.color' => $buyerPri]);
+                $cfgMap['sazeh.panels.workspace.color'] = $buyerPri;
             }
             if ($buyerSide !== null) {
-                config(['sazeh.panels.workspace.sidebar' => $buyerSide]);
+                $cfgMap['sazeh.panels.workspace.sidebar'] = $buyerSide;
             }
             if ($userPri !== null) {
-                config(['sazeh.panels.user.color' => $userPri]);
+                $cfgMap['sazeh.panels.user.color'] = $userPri;
             }
             if ($userSide !== null) {
-                config(['sazeh.panels.user.sidebar' => $userSide]);
+                $cfgMap['sazeh.panels.user.sidebar'] = $userSide;
             }
 
             $sessionLifetime = $settings->get('security', 'session_lifetime', null);
             if (is_numeric($sessionLifetime) && (int) $sessionLifetime > 0) {
-                config(['session.lifetime' => (int) $sessionLifetime]);
+                $cfgMap['session.lifetime'] = (int) $sessionLifetime;
             }
 
             $smsEnabledCfg = filter_var($settings->get('notifications', 'sms_enabled', true), FILTER_VALIDATE_BOOLEAN);
             $smsProviderCfg = strtolower(trim((string) $settings->get('notifications', 'sms_provider', 'log')));
-            if ($smsProviderCfg === 'mellipayamak') {
-                $smsProviderCfg = 'melipayamak';
-            }
-            $smsApiKeyCfg = trim((string) $settings->get('notifications', 'sms_api_key', ''));
-            $smsEndpointCfg = trim((string) $settings->get('notifications', 'sms_custom_endpoint', ''));
-            $smsUsesLog = ! $smsEnabledCfg
-                || $smsProviderCfg === ''
-                || $smsProviderCfg === 'log'
-                || ($smsProviderCfg === 'custom_http' ? $smsEndpointCfg === '' : $smsApiKeyCfg === '');
-            config([
-                'sazeh.sms.driver' => $smsUsesLog ? 'log' : $smsProviderCfg,
-            ]);
+            $cfgMap['sazeh.sms.driver'] = $smsEnabledCfg && $smsProviderCfg !== '' ? $smsProviderCfg : 'log';
 
+            $smtpPasswordPlain = null;
             $smtpHost = trim((string) $settings->get('notifications', 'smtp_host', ''));
             if (! $this->app->runningUnitTests() && $smtpHost !== '' && $smtpHost !== 'smtp.example.com') {
-                config([
-                    'mail.default' => 'smtp',
-                    'mail.mailers.smtp.host' => $smtpHost,
-                    'mail.mailers.smtp.port' => (int) $settings->get('notifications', 'smtp_port', 587),
-                    'mail.mailers.smtp.username' => (string) $settings->get('notifications', 'smtp_user', ''),
-                    'mail.mailers.smtp.password' => (string) $settings->get('notifications', 'smtp_password', ''),
-                ]);
+                $smtpPasswordPlain = (string) $settings->get('notifications', 'smtp_password', '');
+                $cfgMap['mail.default'] = 'smtp';
+                $cfgMap['mail.mailers.smtp.host'] = $smtpHost;
+                $cfgMap['mail.mailers.smtp.port'] = (int) $settings->get('notifications', 'smtp_port', 587);
+                $cfgMap['mail.mailers.smtp.username'] = (string) $settings->get('notifications', 'smtp_user', '');
+                $cfgMap['mail.mailers.smtp.password'] = $smtpPasswordPlain;
                 $mailFrom = trim((string) $settings->get('notifications', 'mail_from', ''));
                 if ($mailFrom !== '' && $mailFrom !== 'no-reply@example.com') {
-                    config(['mail.from.address' => $mailFrom]);
+                    $cfgMap['mail.from.address'] = $mailFrom;
                 }
             }
 
@@ -1923,11 +2601,29 @@ class PlatformConfigServiceProvider extends ServiceProvider
             }
             if (is_numeric($passwordMin) && (int) $passwordMin >= 4) {
                 $minLen = max(4, min(64, (int) $passwordMin));
-                config([
-                    'sazeh.security.password_min' => $minLen,
-                    'sazeh.password_min' => $minLen,
-                    'auth.password_min' => $minLen,
-                ]);
+                $cfgMap['sazeh.security.password_min'] = $minLen;
+                $cfgMap['sazeh.password_min'] = $minLen;
+                $cfgMap['auth.password_min'] = $minLen;
+            }
+
+            if ($cfgMap !== []) {
+                config($cfgMap);
+            }
+
+            if ($useCache) {
+                try {
+                    $toCache = $cfgMap;
+                    if ($smtpPasswordPlain !== null) {
+                        unset($toCache['mail.mailers.smtp.password']);
+                        if ($smtpPasswordPlain !== '') {
+                            $toCache['_smtp_password_enc'] = \Illuminate\Support\Facades\Crypt::encryptString($smtpPasswordPlain);
+                        } else {
+                            $toCache['mail.mailers.smtp.password'] = '';
+                        }
+                    }
+                    \Illuminate\Support\Facades\Cache::put('sazeh:boot:auth_config_v1', $toCache, 300);
+                } catch (\Throwable) {
+                }
             }
         } catch (\Throwable) {
             // نادیده‌گرفتن خطا هنگام اجرای دستورات اولیه یا نبود جدول

@@ -11,7 +11,9 @@ use Illuminate\Support\Facades\Storage;
 
 class SazehVerifyCommand extends Command
 {
-    protected $signature = 'sazeh:verify';
+    protected $signature = 'sazeh:verify
+                            {--plugin= : بررسی متمرکز یک پلاگین مشخص با کلید یا نام پوشه}
+                            {--strict-plugins : بازگرداندن کد خطا در صورت وجود هشدار در پلاگین‌ها}';
 
     protected $description = 'بررسی سلامت ماژول‌ها، مسیرهای مشتری، سرویس رسانه، سهمیه، Queue و منوهای سیستم';
 
@@ -51,6 +53,9 @@ class SazehVerifyCommand extends Command
             ['سیستم مستقل مدیریت لایسنس و مسیر /admin/license', app()->bound(\App\Modules\Licensing\Services\LicenseManagerService::class) && Route::has('admin.license.index')],
             ['نسخه‌بندی API و پایش سلامت سرویس (/api/v1/health)', Route::has('api.v1.health') && Route::has('api.v1.license.verify')],
             ['ثبت صفحات منو در رجیستری ماژول‌ها (Coupons / Plugins / Licensing / Notifications)', $this->areMenuPagesRegistered()],
+            ['روتر کنسول مستقل مدیریت دیتابیس‌ها (/admin/databases)', Route::has('admin.databases.index')],
+            ['روتر بازیابی مستقل دیتابیس پلاگین (/admin/backups/restore-plugin)', Route::has('admin.backups.restore.plugin')],
+            ['سرویس صفحه شروع اختصاصی نقش‌ها (RoleStartPageService)', class_exists(\Sazeh\Core\Auth\RoleStartPageService::class)],
         ];
 
         $hasError = false;
@@ -68,6 +73,16 @@ class SazehVerifyCommand extends Command
             $this->warn('[NOTE] فایل استاتیک public/robots.txt وجود دارد و مانع اجرای نسخه داینامیک می‌شود؛ برای فعال‌شدن کنترل از تنظیمات، آن را حذف کنید.');
         }
         $this->line('Queue connection: ' . $qStats['connection'] . ' | Pending jobs: ' . $qStats['pending'] . ' | Failed: ' . $qStats['failed']);
+
+        $pluginAudit = $this->auditLocalPlugins(
+            $this->option('plugin') ? trim((string) $this->option('plugin')) : null
+        );
+        if ($pluginAudit['failures'] > 0) {
+            $hasError = true;
+        }
+        if ($this->option('strict-plugins') && $pluginAudit['warnings'] > 0) {
+            $hasError = true;
+        }
 
         return $hasError ? self::FAILURE : self::SUCCESS;
     }
@@ -149,5 +164,220 @@ class SazehVerifyCommand extends Command
         } catch (\Throwable) {
             return false;
         }
+    }
+
+    /**
+     * بررسی خودکار سلامت و انطباق استاندارد همه پلاگین‌های محلی در app/Plugins/*
+     *
+     * @return array{checked: int, failures: int, warnings: int}
+     */
+    private function auditLocalPlugins(?string $onlyFilter = null): array
+    {
+        $pluginsRoot = base_path('app/Plugins');
+        if (! is_dir($pluginsRoot)) {
+            $this->line('Plugins: پوشه app/Plugins وجود ندارد (۰ پلاگین).');
+
+            return ['checked' => 0, 'failures' => 0, 'warnings' => 0];
+        }
+
+        $entries = @scandir($pluginsRoot) ?: [];
+        $dirs = [];
+        foreach ($entries as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $full = $pluginsRoot . DIRECTORY_SEPARATOR . $entry;
+            if (! is_dir($full)) {
+                continue;
+            }
+            if ($onlyFilter !== null && $onlyFilter !== '') {
+                $needle = strtolower($onlyFilter);
+                $snake = strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $entry));
+                if (strtolower($entry) !== $needle && $snake !== $needle) {
+                    continue;
+                }
+            }
+            $dirs[] = $entry;
+        }
+
+        if ($dirs === []) {
+            $msg = $onlyFilter
+                ? "Plugins: هیچ پلاگینی مطابق «{$onlyFilter}» در app/Plugins یافت نشد."
+                : 'Plugins: هیچ پلاگین محلی در app/Plugins نصب نشده است.';
+            $this->line($msg);
+
+            return ['checked' => 0, 'failures' => $onlyFilter ? 1 : 0, 'warnings' => 0];
+        }
+
+        $this->newLine();
+        $this->line('--- بررسی سلامت پلاگین‌های محلی (app/Plugins) ---');
+
+        $requiredMethods = [
+            'key',
+            'supportedModes',
+            'homeRoute',
+            'settingsSchema',
+            'publicActorRoles',
+            'billableFeatures',
+            'payableTypes',
+            'domainEvents',
+            'version',
+            'minCoreVersion',
+            'dependencies',
+            'manifest',
+        ];
+
+        $registered = [];
+        if (class_exists(\Sazeh\Core\Plugins\DomainPluginRegistry::class)
+            && app()->bound(\Sazeh\Core\Plugins\DomainPluginRegistry::class)) {
+            try {
+                $registered = app(\Sazeh\Core\Plugins\DomainPluginRegistry::class)->all();
+            } catch (\Throwable) {
+                $registered = [];
+            }
+        }
+
+        $dbMgr = (class_exists(\Sazeh\Core\Plugins\PluginDatabaseManager::class)
+            && app()->bound(\Sazeh\Core\Plugins\PluginDatabaseManager::class))
+            ? app(\Sazeh\Core\Plugins\PluginDatabaseManager::class)
+            : null;
+
+        $failures = 0;
+        $warnings = 0;
+
+        foreach ($dirs as $dirName) {
+            $base = $pluginsRoot . DIRECTORY_SEPARATOR . $dirName;
+            $pluginFile = $base . DIRECTORY_SEPARATOR . $dirName . 'Plugin.php';
+            $providerFile = $base . DIRECTORY_SEPARATOR . $dirName . 'ServiceProvider.php';
+            $moduleFile = $base . DIRECTORY_SEPARATOR . $dirName . 'Module.php';
+            $snakeKey = strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $dirName));
+            $pluginFailures = [];
+            $pluginWarnings = [];
+
+            if (! is_file($pluginFile)) {
+                $pluginFailures[] = "فایل {$dirName}Plugin.php یافت نشد";
+            } else {
+                $src = (string) @file_get_contents($pluginFile);
+                if (str_contains($src, 'Sazeh\\Core\\Plugins\\Contracts\\')) {
+                    $pluginFailures[] = 'فضای نام نادرست Sazeh\\Core\\Plugins\\Contracts\\ (صحیح: Sazeh\\Core\\Contracts\\)';
+                }
+                if (preg_match("/function\s+key\s*\([^)]*\)[^{]*\{[^}]*return\s+['\"]([a-z0-9_]+)['\"]/s", $src, $km)) {
+                    $snakeKey = $km[1];
+                }
+                foreach ($requiredMethods as $mName) {
+                    if (! preg_match('/function\s+' . preg_quote($mName, '/') . '\s*\(/', $src)) {
+                        $pluginFailures[] = "متد {$mName}() در {$dirName}Plugin.php پیاده‌سازی نشده";
+                    }
+                }
+                $pluginFqcn = "App\\Plugins\\{$dirName}\\{$dirName}Plugin";
+                if (class_exists($pluginFqcn)
+                    && interface_exists(\Sazeh\Core\Contracts\ManifestAwarePluginContract::class)
+                    && ! is_subclass_of($pluginFqcn, \Sazeh\Core\Contracts\ManifestAwarePluginContract::class)) {
+                    $pluginWarnings[] = 'کلاس Plugin از ManifestAwarePluginContract ارث‌بری نمی‌کند';
+                }
+            }
+
+            if (! isset($registered[$snakeKey])) {
+                $pluginFailures[] = "کلید «{$snakeKey}» در DomainPluginRegistry ثبت نشده (DomainPluginRegistry::register({$dirName}Plugin::class) را در boot() بررسی کنید)";
+            }
+
+            if (! is_file($moduleFile)) {
+                $pluginWarnings[] = "فایل {$dirName}Module.php وجود ندارد (پیشنهاد می‌شود برای ثبت دقیق صفحات و مجوزها در /admin/menus ساخته شود)";
+            } else {
+                $modSrc = (string) @file_get_contents($moduleFile);
+                $nullPermCount = preg_match_all("/['\"]panel['\"]\s*=>\s*['\"]workspace['\"][^\\]]*['\"]permission['\"]\s*=>\s*null/", $modSrc);
+                if ($nullPermCount > 0) {
+                    $pluginWarnings[] = "{$nullPermCount} صفحه workspace دارای permission => null است (برای تفکیک نقش‌های کارمندان، کلید مجوز اختصاصی بدهید)";
+                }
+            }
+
+            $isDedicated = false;
+            if ($dbMgr !== null) {
+                try {
+                    $connName = $dbMgr->activeConnectionName($snakeKey);
+                    if ($connName !== null) {
+                        $isDedicated = true;
+                        DB::connection($connName)->select('select 1');
+                    }
+                } catch (\Throwable $e) {
+                    $pluginFailures[] = "خطا در اتصال دیتابیس اختصاصی plugin_{$snakeKey}: " . $e->getMessage();
+                }
+            }
+
+            if (is_file($providerFile)) {
+                $spSrc = (string) @file_get_contents($providerFile);
+                if (str_contains($spSrc, 'loadMigrationsFrom(')
+                    && ! preg_match('/isDedicated|hasDedicatedConfig|activeConnectionName/', $spSrc)) {
+                    $note = 'loadMigrationsFrom() بدون بررسی دیتابیس اختصاصی فراخوانی شده است';
+                    if ($isDedicated) {
+                        $pluginWarnings[] = $note . ' (احتمال ساخته شدن جداول در دیتابیس هسته هنگام php artisan migrate)';
+                    }
+                }
+            }
+
+            $migDir = $base . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR . 'migrations';
+            if (is_dir($migDir)) {
+                foreach (@glob($migDir . DIRECTORY_SEPARATOR . '*.php') ?: [] as $mf) {
+                    $msrc = (string) @file_get_contents($mf);
+                    if (preg_match("/->(?:on|constrained)\(\s*['\"](users|core_workspaces|core_roles|core_subscriptions)['\"]\s*\)/", $msrc, $fm)) {
+                        $pluginWarnings[] = 'کلید خارجی بین‌دیتابیسی به جدول هسته ' . $fm[1] . ' در ' . basename($mf) . ' (برای دیتابیس اختصاصی از unsignedBigInteger()->index() استفاده کنید)';
+                    }
+                    if (preg_match("/->foreignId\(\s*['\"](user_id|workspace_id|role_id|subscription_id)['\"]\s*\)\s*(?:->nullable\(\)\s*)?->constrained\(\s*\)/", $msrc, $ifm)) {
+                        $pluginWarnings[] = 'کلید خارجی ضمنی بین‌دیتابیسی (' . $ifm[1] . '->constrained()) در ' . basename($mf) . ' (از unsignedBigInteger()->index() استفاده کنید)';
+                    }
+                    if (preg_match('/\bSchema::(?:create|table|drop|dropIfExists|rename)\s*\(/', $msrc)
+                        && ! preg_match('/Schema::connection\s*\(|Db::schema\s*\(|\$this->getConnection\s*\(/', $msrc)) {
+                        $pluginWarnings[] = 'مایگریشن ' . basename($mf) . ' از Schema:: ساده بدون اتصال صریح استفاده کرده است (برای ایمنی Octane و دیتابیس اختصاصی از <Name>Db::schema() یا Schema::connection() استفاده کنید)';
+                    }
+                }
+            }
+
+            if (is_file($pluginFile) && is_file($moduleFile)) {
+                $plgSrc = (string) @file_get_contents($pluginFile);
+                if (preg_match("/function\s+manifest\s*\([^)]*\)[^{]*\{.*?['\"]pages['\"]\s*=>/s", $plgSrc)) {
+                    $pluginWarnings[] = "ثبت دوگانه صفحات: کلید 'pages' در {$dirName}Plugin::manifest() در کنار {$dirName}Module::pages() تعریف شده است (مرجع واحد صفحات باید Module::pages() باشد)";
+                }
+            }
+
+            try {
+                $rii = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS));
+                $directSubHits = [];
+                foreach ($rii as $finfo) {
+                    if (! $finfo->isFile() || strtolower($finfo->getExtension()) !== 'php') {
+                        continue;
+                    }
+                    $relPath = ltrim(str_replace([$base, '\\'], ['', '/'], $finfo->getPathname()), '/');
+                    if (str_starts_with($relPath, 'database/migrations/')) {
+                        continue;
+                    }
+                    $psrc = (string) @file_get_contents($finfo->getPathname());
+                    if (preg_match("/->table\(\s*['\"](panel_orders|ps_subscriptions|core_subscriptions)['\"]\s*\)|\bDB::table\(\s*['\"](panel_orders|ps_subscriptions|core_subscriptions)['\"]\s*\)/", $psrc, $sm)) {
+                        $tbl = ($sm[1] ?? '') !== '' ? $sm[1] : ($sm[2] ?? '');
+                        $directSubHits[] = $relPath . ' (' . $tbl . ')';
+                    }
+                }
+                if ($directSubHits !== []) {
+                    $pluginWarnings[] = 'کوئری مستقیم به جداول اشتراک هسته به‌جای SubscriptionAccessService در: ' . implode('، ', array_slice($directSubHits, 0, 4));
+                }
+            } catch (\Throwable $e) {
+                // Skip unreadable subfolder gracefully
+            }
+
+            $dbBadge = $isDedicated ? "DB: plugin_{$snakeKey}" : 'DB: default';
+            if ($pluginFailures === [] && $pluginWarnings === []) {
+                $this->info("[OK] پلاگین {$dirName} (key={$snakeKey} · {$dbBadge})");
+            } else {
+                foreach ($pluginFailures as $err) {
+                    $this->error("[FAIL] پلاگین {$dirName} ({$snakeKey}): {$err}");
+                    $failures++;
+                }
+                foreach ($pluginWarnings as $w) {
+                    $this->warn("[WARN] پلاگین {$dirName} ({$snakeKey}): {$w}");
+                    $warnings++;
+                }
+            }
+        }
+
+        return ['checked' => count($dirs), 'failures' => $failures, 'warnings' => $warnings];
     }
 }

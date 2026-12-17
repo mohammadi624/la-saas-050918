@@ -254,6 +254,17 @@ final class WalletReferralService implements WalletReferralContract
         }
 
         DB::transaction(function () use ($accountId, $amountMinor, $kind, $referenceCode, $description, $pending) {
+            if ($kind === 'referral_commission' && $referenceCode !== '' && Schema::hasTable('core_wallet_transactions')) {
+                $alreadyAttributed = DB::table('core_wallet_transactions')
+                    ->where('reference_code', $referenceCode)
+                    ->where('kind', 'referral_commission')
+                    ->lockForUpdate()
+                    ->exists();
+                if ($alreadyAttributed) {
+                    return;
+                }
+            }
+
             $wallet = DB::table('core_wallets')->where('public_account_id', $accountId)->lockForUpdate()->first();
             $now = now();
 

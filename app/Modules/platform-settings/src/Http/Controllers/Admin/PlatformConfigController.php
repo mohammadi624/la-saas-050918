@@ -4,6 +4,7 @@ namespace Saas\PlatformConfig\Http\Controllers\Admin;
 
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -146,17 +147,44 @@ class PlatformConfigController extends Controller
 
         $rules = [
             'uploads' => ['nullable', 'array'],
-            'uploads.*' => ['nullable', 'image', 'max:4096'],
         ];
         foreach ($fields as $key => $meta) {
             $rules["settings.{$key}"] = $meta['validation'] ?? 'nullable';
+            $fType = (string) ($meta['type'] ?? 'string');
+            if ($fType === 'image') {
+                $rules["uploads.{$key}"] = ['nullable', 'image', 'max:4096'];
+            } elseif ($fType === 'html_file') {
+                $rules["uploads.{$key}"] = ['nullable', 'file', 'mimes:html,htm,txt', 'max:512'];
+            }
         }
 
         $data = $request->validate($rules);
         $settingsInput = $data['settings'] ?? [];
         $reason = $request->input('reason');
+        $uploadedBodyKey = null;
 
-        DB::transaction(function () use ($request, $group, $fields, $settingsInput, $reason) {
+        if ($group === 'landing') {
+            $htmlUpload = $request->file('uploads.body_html_upload');
+            if ($htmlUpload && $htmlUpload->isValid() && class_exists(\App\Modules\Plugins\Services\LandingContentService::class)) {
+                try {
+                    /** @var \App\Modules\Plugins\Services\LandingContentService $landingSvc */
+                    $landingSvc = app(\App\Modules\Plugins\Services\LandingContentService::class);
+                    $uploadedBodyKey = $landingSvc->storeUploadedHtml($htmlUpload);
+                    $settingsInput['body_file'] = $uploadedBodyKey;
+                } catch (\InvalidArgumentException $e) {
+                    return redirect()
+                        ->to(route('admin.platform-config.index') . '#group-landing')
+                        ->withErrors(['uploads.body_html_upload' => $e->getMessage()])
+                        ->withInput();
+                }
+            }
+            if (array_key_exists('body_file', $settingsInput) && class_exists(\App\Modules\Plugins\Services\LandingContentService::class)) {
+                $settingsInput['body_file'] = app(\App\Modules\Plugins\Services\LandingContentService::class)
+                    ->normalizeBodyKey((string) $settingsInput['body_file']);
+            }
+        }
+
+        DB::transaction(function () use ($request, $group, $fields, $settingsInput, $reason, $uploadedBodyKey) {
             foreach ($fields as $key => $meta) {
                 $uploadedFile = $request->file("uploads.{$key}");
                 $hasKey = array_key_exists($key, $settingsInput);
@@ -191,6 +219,13 @@ class PlatformConfigController extends Controller
                     }
                 }
 
+                if (($meta['type'] ?? 'string') === 'html_file') {
+                    if ($uploadedBodyKey === null) {
+                        continue;
+                    }
+                    $val = $uploadedBodyKey;
+                }
+
                 if (($meta['type'] ?? 'string') === 'password' && blank($val)) {
                     continue;
                 }
@@ -219,6 +254,7 @@ class PlatformConfigController extends Controller
         });
 
         if ($request->ajax()) {
+            $this->flushSazehRuntimeCaches();
             return response()->json([
                 'ok' => true,
                 'message' => 'تنظیمات با موفقیت ذخیره شد.',
@@ -271,6 +307,8 @@ class PlatformConfigController extends Controller
                 ]);
             }
         }
+
+        $this->flushSazehRuntimeCaches();
 
         return redirect()
             ->to(route('admin.platform-config.index') . '#group-' . $group)
@@ -329,6 +367,8 @@ class PlatformConfigController extends Controller
                 }
             }
         });
+
+        $this->flushSazehRuntimeCaches();
 
         return redirect()
             ->to(route('admin.platform-config.index') . '#policy')
@@ -573,6 +613,8 @@ class PlatformConfigController extends Controller
             }
         });
 
+        $this->flushSazehRuntimeCaches();
+
         if ($request->ajax()) {
             return response()->json([
                 'ok' => true,
@@ -622,5 +664,31 @@ class PlatformConfigController extends Controller
             'new_value_masked' => mb_substr((string) $newStr, 0, 250),
             'reason' => $reason !== null ? mb_substr((string) $reason, 0, 490) : null,
         ]);
+    }
+
+    private function flushSazehRuntimeCaches(): void
+    {
+        $keys = [
+            'sazeh:boot:auth_config_v1',
+            'sazeh:boot:public_registration_v1',
+            'sazeh:boot:referral_policy_v1',
+            'sazeh:boot:pilot_menus_synced_v1',
+            'sazeh:ui_theme_rows:v1',
+            'sazeh:landing_config_v1',
+            'sazeh:dash_wallet_enabled:v1',
+            'sazeh:dash_pending_payouts:v1',
+            'sazeh:dash_menu_flags_v1_platform',
+            'sazeh:dash_menu_flags_v1_workspace',
+            'sazeh:dash_menu_flags_v1_user',
+            'sazeh:dash_menu_flags_v1_platform_routes',
+            'sazeh:dash_menu_flags_v1_workspace_routes',
+            'sazeh:dash_menu_flags_v1_user_routes',
+        ];
+        foreach ($keys as $cacheKey) {
+            try {
+                Cache::forget($cacheKey);
+            } catch (\Throwable) {
+            }
+        }
     }
 }

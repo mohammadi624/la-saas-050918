@@ -3,14 +3,15 @@
     "name": "laravel/laravel",
     "type": "project",
     "description": "The skeleton application for the Laravel framework.",
-    "keywords": ["laravel", "framework"],
+    "keywords": [
+        "laravel",
+        "framework"
+    ],
     "license": "MIT",
     "require": {
         "php": "^8.2",
         "laravel/framework": "^12.0",
-        "laravel/tinker": "^2.10.1",
-        "sazeh/core": "@dev",
-        "sazeh/platform-settings": "@dev"
+        "laravel/tinker": "^2.10.1"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",
@@ -21,27 +22,14 @@
         "nunomaduro/collision": "^8.6",
         "phpunit/phpunit": "^11.5.50"
     },
-    "repositories": [
-        {
-            "type": "path",
-            "url": "packages/sazeh-core",
-            "options": {
-                "symlink": true
-            }
-        },
-        {
-            "type": "path",
-            "url": "app/Modules/platform-settings",
-            "options": {
-                "symlink": true
-            }
-        }
-    ],
     "autoload": {
         "psr-4": {
             "App\\": "app/",
+            "Sazeh\\Core\\": "packages/sazeh-core/src/",
+            "Saas\\PlatformConfig\\": "app/Modules/platform-settings/src/",
             "Database\\Factories\\": "database/factories/",
-            "Database\\Seeders\\": "database/seeders/"
+            "Database\\Seeders\\": "database/seeders/",
+            "Saas\\PlatformConfig\\Database\\Seeders\\": "app/Modules/platform-settings/database/seeders/"
         },
         "exclude-from-classmap": [
             "app/Modules/"

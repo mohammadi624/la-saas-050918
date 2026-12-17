@@ -186,10 +186,21 @@ class MediaController extends Controller
             abort(404);
         }
 
-        return response()->file($disk->path($relPath), [
-            'Content-Type' => $useThumb ? 'image/png' : ($row->mime_type ?: 'application/octet-stream'),
+        $mime = $useThumb ? 'image/png' : (string) ($row->mime_type ?: 'application/octet-stream');
+        $ext = strtolower((string) ($row->extension ?? pathinfo((string) $relPath, PATHINFO_EXTENSION)));
+        $headers = [
+            'Content-Type' => $mime,
+            'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, max-age=86400',
-        ]);
+        ];
+
+        if (! $useThumb && ($ext === 'svg' || str_contains(strtolower($mime), 'svg') || str_contains(strtolower($mime), 'html'))) {
+            $safeFilename = preg_replace('/[^a-zA-Z0-9._-]/', '_', basename((string) ($row->original_name ?: 'file.' . $ext))) ?: 'file';
+            $headers['Content-Security-Policy'] = "default-src 'none'; sandbox";
+            $headers['Content-Disposition'] = 'attachment; filename="' . $safeFilename . '"';
+        }
+
+        return response()->file($disk->path($relPath), $headers);
     }
 
     public function download(Request $request, int $id): BinaryFileResponse

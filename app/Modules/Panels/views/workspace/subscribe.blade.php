@@ -1059,6 +1059,23 @@
 
                 <div class="pp-plan-head">
                     <h4 class="pp-plan-name">{{ $panel->title }}</h4>
+                                @php
+                                    $buyPlugins = !empty($panel->core_plan_id)
+                                        ? \App\Modules\Panels\Services\PlanSynchronizer::readPanelPlugins((int) $panel->core_plan_id)['plugins']
+                                        : [];
+                                    $buyPluginCatalog = $buyPlugins !== []
+                                        ? \App\Modules\Panels\Services\PlanSynchronizer::availableDomainPlugins()
+                                        : [];
+                                @endphp
+                                @if(!empty($buyPlugins))
+                                    <div style="display:flex;gap:5px;flex-wrap:wrap;margin:4px 0 6px;">
+                                        @foreach($buyPlugins as $bpKey)
+                                            <span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:11px;font-weight:700;">
+                                                شامل {{ $buyPluginCatalog[$bpKey]['label'] ?? $bpKey }}
+                                            </span>
+                                        @endforeach
+                                    </div>
+                                @endif
                     <div class="pp-plan-kicker">
                         <span class="pp-code">{{ $panel->code }}</span>
                         @if($isCurrent)

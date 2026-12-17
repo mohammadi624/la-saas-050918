@@ -110,7 +110,16 @@ final class GatewayManager
      */
     public function registerPayableResolver(string $payableType, callable $resolver): self
     {
-        $this->checkout()->registerResolver($payableType, $resolver);
+        $attach = static function (UnifiedCheckoutService $checkout) use ($payableType, $resolver): void {
+            $checkout->registerResolver($payableType, $resolver);
+        };
+
+        $container = app();
+        $container->afterResolving(UnifiedCheckoutService::class, $attach);
+
+        if ($container->resolved(UnifiedCheckoutService::class)) {
+            $attach($container->make(UnifiedCheckoutService::class));
+        }
 
         return $this;
     }

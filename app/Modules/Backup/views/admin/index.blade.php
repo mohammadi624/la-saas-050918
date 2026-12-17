@@ -86,10 +86,20 @@
             <span class="bka-kpi-val">{{ $env['operating_mode_label'] }}</span>
             <span class="bka-kpi-sub">کد حالت: <code>{{ $env['operating_mode'] }}</code></span>
         </div>
+        @php
+            $dedicatedList = isset($pluginDatabases) && is_array($pluginDatabases)
+                ? $pluginDatabases
+                : (is_array($env['dedicated_plugin_dbs'] ?? null) ? $env['dedicated_plugin_dbs'] : []);
+        @endphp
         <div class="bka-kpi">
             <span class="bka-kpi-lbl">موتور دیتابیس و جداول</span>
             <span class="bka-kpi-val">{{ strtoupper($env['db_driver']) }} · {{ number_format($tablesCount) }} جدول</span>
-            <span class="bka-kpi-sub">دیتابیس: {{ $env['db_name'] }} (بدون نیاز به exec)</span>
+            <span class="bka-kpi-sub">
+                هسته: {{ $env['db_name'] }}
+                @if (count($dedicatedList) > 0)
+                    · + {{ count($dedicatedList) }} دیتابیس اختصاصی پلاگین
+                @endif
+            </span>
         </div>
         <div class="bka-kpi">
             <span class="bka-kpi-lbl">سیاست نگهداری (بخش ۱۱)</span>
@@ -131,9 +141,25 @@
                     </label>
                 </div>
 
+                <input type="hidden" name="include_plugin_dbs_present" value="1">
+                <label style="display:flex;align-items:flex-start;gap:8px;font-size:var(--fs-sm);cursor:pointer">
+                    <input type="checkbox" name="include_plugin_dbs" value="1" checked style="margin-top:3px">
+                    <span>
+                        شامل خودکار دیتابیس‌های اختصاصی پلاگین‌ها در بکاپ ZIP و JSON (<code>plugin-databases/&lt;key&gt;/</code>)
+                        @if (count($dedicatedList) > 0)
+                            — شناسایی‌شده:
+                            @foreach ($dedicatedList as $pdb)
+                                <code>{{ $pdb['key'] }} ({{ strtoupper($pdb['driver']) }})</code>@if (!$loop->last)، @endif
+                            @endforeach
+                        @else
+                            <span class="muted">(در حال حاضر دیتابیس اختصاصی فعالی ثبت نشده؛ مدیریت از <a href="{{ \Illuminate\Support\Facades\Route::has('admin.databases.index') ? route('admin.databases.index') : url('/admin/databases') }}" style="text-decoration:underline">مدیریت دیتابیس‌ها</a>)</span>
+                        @endif
+                    </span>
+                </label>
+
                 <label style="display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);cursor:pointer">
                     <input type="checkbox" name="include_files" value="1" @checked($env['include_files'])>
-                    <span>شامل فایل‌های آپلودشده و صفحات فایلی در بکاپ ZIP (`storage/app/public`, `uploads`, `views/pages`)</span>
+                    <span>شامل فایل‌های آپلودشده و صفحات فایلی در بکاپ ZIP (<code>storage/app/public</code>، <code>uploads</code>، <code>views/pages</code>)</span>
                 </label>
 
                 <label style="display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);cursor:pointer">
@@ -190,7 +216,7 @@
                 </div>
 
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
-                    <span class="small muted">مشتریان در پنل خودشان هم از بخش «پشتیبان‌گیری اطلاعات من» به این ابزار دسترسی دارند.</span>
+                    <span class="small muted">شامل رکوردهای ایزوله مشتری در دیتابیس هسته و دیتابیس‌های اختصاصی پلاگین‌ها (فیلترشده با <code>workspace_id</code>).</span>
                     <button type="submit" class="bka-btn bka-btn-pri">دانلود بکاپ مشتری</button>
                 </div>
             </form>
@@ -314,10 +340,56 @@
             </p>
             <div class="bka-cmd">php artisan sazeh:backup --format=zip --with-code --cleanup</div>
             <p class="small muted" style="margin:0;line-height:1.75">
-                این دستور بدون نیاز به دسترسی Shell یا <code>mysqldump</code> اجرا می‌شود، بکاپ کامل را در مسیر
+                این دستور بدون نیاز به دسترسی Shell یا <code>mysqldump</code> اجرا می‌شود، بکاپ کامل هسته همراه با دیتابیس‌های اختصاصی پلاگین‌ها را در مسیر
                 <code>storage/app/sazeh-backups</code> ذخیره می‌کند و فایل‌های قدیمی‌تر از مهلت نگهداری بخش ۱۱ را خودکار پاک می‌کند.
+                برای صرف‌نظر از دیتابیس‌های اختصاصی پلاگین‌ها گزینه <code>--no-plugin-dbs</code> را اضافه کنید.
             </p>
         </div>
     </section>
+
+    @if (!empty($pluginDatabases))
+        <section class="bka-card">
+            <div class="bka-card-hd">
+                <h2>بازیابی مستقل دیتابیس یک پلاگین (بدون تغییر هسته)</h2>
+                <span class="b b-info">{{ count($pluginDatabases) }} دیتابیس اختصاصی متصل</span>
+            </div>
+            <p class="small muted" style="margin:0;line-height:1.75">
+                می‌توانید فقط دیتابیس اختصاصی یک پلاگین را از فایل <code>database.sql</code> / <code>data.json</code> یا مستقیماً از داخل یک آرشیو <code>.zip</code> کامل پلتفرم (پوشه <code>plugin-databases/&lt;key&gt;/</code>) بازیابی کنید، بدون آنکه دیتابیس اصلی هسته یا سایر پلاگین‌ها تغییر کند.
+            </p>
+            <form method="post" action="{{ route('admin.backups.restore.plugin') }}" enctype="multipart/form-data" class="bka-form" data-confirm="آیا از بازیابی مستقل دیتابیس این پلاگین مطمئن هستید؟">
+                @csrf
+                <div class="bka-grid-2">
+                    <label class="f">
+                        <span>انتخاب پلاگین مقصد</span>
+                        <select name="plugin_key" required>
+                            @foreach ($pluginDatabases as $pdb)
+                                <option value="{{ $pdb['key'] }}">{{ $pdb['key'] }} ({{ $pdb['driver'] ?? 'db' }} · {{ $pdb['connection'] }})</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label class="f">
+                        <span>انتخاب فایل بکاپ از آرشیو (اختیاری)</span>
+                        <select name="stored_file">
+                            <option value="">— انتخاب از آرشیو —</option>
+                            @foreach ($stored as $item)
+                                <option value="{{ $item['filename'] }}">{{ $item['filename'] }} ({{ $item['size_human'] }})</option>
+                            @endforeach
+                        </select>
+                    </label>
+                </div>
+                <label class="f">
+                    <span>یا آپلود فایل بکاپ (.zip کامل، .sql یا .json پلاگین)</span>
+                    <input type="file" name="backup_file" accept=".zip,.sql,.json">
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);color:var(--warn);font-weight:700;cursor:pointer">
+                    <input type="checkbox" name="confirm_restore" value="1" required>
+                    <span>تایید می‌کنم فقط جداول دیتابیس اختصاصی پلاگین انتخاب‌شده جایگزین شود (پیش از آن بکاپ ایمنی SQL از همان پلاگین ذخیره می‌شود).</span>
+                </label>
+                <div style="display:flex;justify-content:flex-end">
+                    <button type="submit" class="bka-btn bka-btn-pri">بازیابی دیتابیس پلاگین</button>
+                </div>
+            </form>
+        </section>
+    @endif
 </div>
 @endsection

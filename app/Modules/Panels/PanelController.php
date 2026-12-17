@@ -114,6 +114,8 @@ class PanelController extends Controller
                 'month_discounts' => \App\Modules\Panels\Models\PanelRules::defaultMonthDiscounts(),
             ]),
             'currency' => (string) $this->gateways->setting('currency', 'IRT'),
+            'domainPlugins' => PlanSynchronizer::availableDomainPlugins(),
+            'panelPluginState' => ['plugins' => [], 'features' => []],
         ]);
     }
 
@@ -139,6 +141,14 @@ class PanelController extends Controller
         $panel = new Panel($data);
         $panel->forceFill(['created_by' => $request->user()->getKey(), 'updated_by' => $request->user()->getKey()])->save();
         $corePlanId = $this->synchronizer->syncPanel($panel);
+        if ($request->boolean('domain_plugins_present')) {
+            $this->synchronizer->syncPluginEntitlements(
+                $corePlanId,
+                (array) $request->input('domain_plugins', []),
+                (array) $request->input('plugin_features', []),
+                $panel->code
+            );
+        }
         $this->audit->log('panel.created', $panel, ['code' => $panel->code, 'core_plan_id' => $corePlanId]);
 
         return redirect()->route('panels.index')->with('success', "پنل «{$panel->title}» ساخته و با هسته همگام‌سازی شد.");
@@ -149,6 +159,8 @@ class PanelController extends Controller
         return view('panels::form', [
             'panel' => $panel,
             'currency' => (string) $this->gateways->setting('currency', 'IRT'),
+            'domainPlugins' => PlanSynchronizer::availableDomainPlugins(),
+            'panelPluginState' => PlanSynchronizer::readPanelPlugins((int) ($panel->core_plan_id ?? 0)),
         ]);
     }
 
@@ -175,6 +187,14 @@ class PanelController extends Controller
         $changed = array_keys($panel->getDirty());
         $panel->forceFill(['updated_by' => $request->user()->getKey()])->save();
         $corePlanId = $this->synchronizer->syncPanel($panel);
+        if ($request->boolean('domain_plugins_present')) {
+            $this->synchronizer->syncPluginEntitlements(
+                $corePlanId,
+                (array) $request->input('domain_plugins', []),
+                (array) $request->input('plugin_features', []),
+                $panel->code
+            );
+        }
         $this->audit->log('panel.updated', $panel, ['fields' => $changed, 'core_plan_id' => $corePlanId]);
 
         return redirect()->route('panels.index')->with('success', "پنل «{$panel->title}» ذخیره و همگام‌سازی شد.");

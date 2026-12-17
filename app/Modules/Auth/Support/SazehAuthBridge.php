@@ -518,7 +518,9 @@ class SazehAuthBridge
             if (preg_match('/name=["\x27](full_name|fullname|name)["\x27]/', $raw, $m)) {
                 $nameField = $m[1];
             }
-            if (preg_match('/name=["\x27](mobile|phone|cellphone|phone_number)["\x27]/', $raw, $m)) {
+            if (preg_match('/name=["\x27]mobile["\x27]/', $raw)) {
+                $mobileField = 'mobile';
+            } elseif (preg_match('/name=["\x27](phone_number|cellphone|phone)["\x27]/', $raw, $m)) {
                 $mobileField = $m[1];
             }
             if (preg_match('/<input[^>]*name=["\x27]email["\x27][^>]*required/i', $raw)
@@ -565,10 +567,14 @@ class SazehAuthBridge
                 $businessField = $m[1];
                 $hasBusinessField = true;
             }
-            if (preg_match('/["\x27](mobile|phone|cellphone|phone_number)["\x27]\s*=>/', $raw, $m)) {
+            if (preg_match('/["\x27]mobile["\x27]\s*=>/', $raw)) {
+                $mobileField = 'mobile';
+            } elseif (preg_match('/["\x27](phone_number|cellphone|phone)["\x27]\s*=>/', $raw, $m)) {
                 $mobileField = $m[1];
             }
-            if (preg_match('/["\x27](full_name|fullname|name)["\x27]\s*=>/', $raw, $m)) {
+            if (preg_match('/["\x27]name["\x27]\s*=>/', $raw)) {
+                $nameField = 'name';
+            } elseif (preg_match('/["\x27](full_name|fullname)["\x27]\s*=>/', $raw, $m)) {
                 $nameField = $m[1];
             }
             if (preg_match('/["\x27]email["\x27]\s*=>[^;\n]*required/', $raw)) {

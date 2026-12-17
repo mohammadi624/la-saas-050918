@@ -10,10 +10,11 @@ use Sazeh\Core\Tenancy\CurrentContext;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * میان‌افزار کنترل وضعیت اشتراک فضای کاری (sazeh.subscribed):
+ * میان‌افزار کنترل وضعیت اشتراک فضای کاری و دسترسی افزونه (sazeh.subscribed / sazeh.subscribed:{pluginKey}):
  *  - در پنل مدیریت پلتفرم و مسیرهای تمدید/پرداخت/کیف‌پول آزاد است تا خریدار همیشه بتواند تمدید کند.
+ *  - در وضعیت plugin_inactive خطای 404 برمی‌گرداند تا پلاگین غیرفعال بدون حذف داده متوقف شود.
  *  - در وضعیت read_only فقط درخواست‌های خواندنی (GET/HEAD/OPTIONS) مجاز است.
- *  - در وضعیت expired درخواست مسدود شده و به صفحه تمدید هدایت می‌شود.
+ *  - در وضعیت‌های expired / no_plan / plan_missing_plugin به صفحه خرید/تمدید پنل هدایت می‌شود.
  */
 class EnsureActiveSubscription
 {
@@ -23,8 +24,30 @@ class EnsureActiveSubscription
     ) {
     }
 
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, ?string $pluginKey = null): Response
     {
+        $pluginKey = $pluginKey !== null ? trim($pluginKey) : null;
+        if ($pluginKey === '') {
+            $pluginKey = null;
+        }
+
+        if ($pluginKey !== null && class_exists(\Sazeh\Core\Plugins\PluginManifestService::class)) {
+            try {
+                if (app()->bound(\Sazeh\Core\Plugins\PluginManifestService::class)
+                    && ! app(\Sazeh\Core\Plugins\PluginManifestService::class)->isActive($pluginKey)) {
+                    $msg = 'این افزونه در حال حاضر توسط مدیر پلتفرم غیرفعال است.';
+                    if ($request->expectsJson()) {
+                        return response()->json(['ok' => false, 'code' => 'plugin_inactive', 'message' => $msg], 404);
+                    }
+                    abort(404, $msg);
+                }
+            } catch (\Throwable $e) {
+                if ($e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface) {
+                    throw $e;
+                }
+            }
+        }
+
         if (! $this->ctx->has() || $this->ctx->isPlatform()) {
             return $next($request);
         }
@@ -53,6 +76,28 @@ class EnsureActiveSubscription
 
         $sub = $this->entitlements->subscriptionStatus($workspace);
         $request->attributes->set('sazeh_subscription_status', $sub);
+
+        if ($pluginKey !== null && method_exists($this->entitlements, 'subscriptionAccess')) {
+            $access = $this->entitlements->subscriptionAccess($workspace, $pluginKey);
+            $request->attributes->set('sazeh_plugin_access', $access);
+
+            if ($access['code'] === 'plugin_inactive') {
+                if ($request->expectsJson()) {
+                    return response()->json(['ok' => false, 'code' => 'plugin_inactive', 'message' => $access['message']], 404);
+                }
+                abort(404, $access['message']);
+            }
+
+            if ($access['code'] === 'plan_missing_plugin' || $access['code'] === 'no_plan') {
+                if ($request->expectsJson()) {
+                    return response()->json(['ok' => false, 'code' => $access['code'], 'message' => $access['message']], 403);
+                }
+                if (Route::has('panels.subscribe.index')) {
+                    return redirect()->route('panels.subscribe.index')->with('error', $access['message']);
+                }
+                abort(403, $access['message']);
+            }
+        }
 
         if ($sub['status'] === 'active' || $sub['status'] === 'grace') {
             return $next($request);

@@ -24,9 +24,24 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="noindex, nofollow">
     <title>@yield('title', 'حساب کاربری مشتری') — {{ $siteTitle }}</title>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/sahel-font@v3.4.0/dist/font-face.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/shabnam-font@v5.0.1/dist/font-face.css">
+    @php
+        $portalFontKey = in_array(($fontInfo['key'] ?? 'vazirmatn'), ['vazirmatn', 'sahel', 'shabnam'], true)
+            ? $fontInfo['key']
+            : 'vazirmatn';
+        $portalFontCdnMap = [
+            'vazirmatn' => 'https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css',
+            'sahel' => 'https://cdn.jsdelivr.net/gh/rastikerdar/sahel-font@v3.4.0/dist/font-face.css',
+            'shabnam' => 'https://cdn.jsdelivr.net/gh/rastikerdar/shabnam-font@v5.0.1/dist/font-face.css',
+        ];
+        $portalLocalRel = 'fonts/' . $portalFontKey . '/font-face.css';
+        $portalFontUrl = is_file(public_path($portalLocalRel))
+            ? asset($portalLocalRel)
+            : $portalFontCdnMap[$portalFontKey];
+    @endphp
+    @if(str_starts_with($portalFontUrl, 'https://cdn.jsdelivr.net/'))
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    @endif
+    <link rel="stylesheet" href="{{ $portalFontUrl }}">
     <style>
         :root {
             --font-ui: {!! $fontInfo['stack'] !!};

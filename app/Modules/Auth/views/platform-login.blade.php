@@ -4,6 +4,9 @@
     $fontInfo = $bridgeOk ? \App\Modules\Auth\Support\SazehAuthBridge::resolveUiFont() : ['stack' => "'Vazirmatn', Tahoma, system-ui, sans-serif"];
     $captchaEnabled = (bool) ($contract['captchaEnabled'] ?? true);
     $captchaSvg = (string) ($contract['captchaSvg'] ?? '');
+    if ($captchaEnabled && ! is_array($pending ?? null) && $captchaSvg === '' && $bridgeOk && method_exists(\App\Modules\Auth\Support\SazehAuthBridge::class, 'issueCaptcha')) {
+        $captchaSvg = (string) (\App\Modules\Auth\Support\SazehAuthBridge::issueCaptcha()['svg'] ?? '');
+    }
     $captchaRefreshUrl = (string) ($contract['captchaRefreshUrl'] ?? url('/auth/captcha'));
     $siteTitle = (string) ($contract['loginSettings']['site_title'] ?? config('app.name', 'پلتفرم سازه'));
     $isStepTwo = is_array($pending ?? null);

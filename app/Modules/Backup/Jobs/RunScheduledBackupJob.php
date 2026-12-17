@@ -24,12 +24,8 @@ class RunScheduledBackupJob implements ShouldQueue
 
     public function handle(BackupService $backupService): void
     {
-        if (method_exists($backupService, 'createFullArchive')) {
-            $backupService->createFullArchive([
-                'format' => $this->format,
-                'include_code' => $this->withCode,
-                'store' => true,
-            ]);
+        if (method_exists($backupService, 'createFullBackup')) {
+            $backupService->createFullBackup($this->format, true, true, null, $this->withCode);
         }
         if ($this->cleanup && method_exists($backupService, 'cleanupExpiredBackups')) {
             $backupService->cleanupExpiredBackups();

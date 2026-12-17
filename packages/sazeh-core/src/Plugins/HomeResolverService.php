@@ -59,11 +59,10 @@ final class HomeResolverService
         $configured = $this->configuredProviderKey();
 
         if ($configured === 'panels_storefront') {
-            if (Route::has('panels.storefront')) {
-                return 'panels.storefront';
-            }
-            if (Route::has('sazeh.panels.subscribe')) {
-                return 'sazeh.panels.subscribe';
+            foreach (['panels.storefront', 'sazeh.panels.subscribe', 'panels.subscribe.index'] as $panelRoute) {
+                if (Route::has($panelRoute)) {
+                    return $panelRoute;
+                }
             }
         }
 
@@ -83,8 +82,10 @@ final class HomeResolverService
             }
         }
 
-        if (Route::has('panels.storefront')) {
-            return 'panels.storefront';
+        foreach (['panels.storefront', 'sazeh.panels.subscribe', 'panels.subscribe.index'] as $panelRoute) {
+            if (Route::has($panelRoute)) {
+                return $panelRoute;
+            }
         }
         if (Route::has('sazeh.login')) {
             return 'sazeh.login';

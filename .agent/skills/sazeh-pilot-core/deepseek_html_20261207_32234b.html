@@ -1,0 +1,3012 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>استاندارد عمومی فیلدها و ساخت هر پلاگین — پلتفرم SaaS سازه</title>
+  <meta name="description" content="مرجع استاندارد ۲.۰ (بدون مثال) ساخت و نصب پلاگین در Sazeh SaaS: ۷ دسته فیلد، ۸ قانون، قفل پلن، سازنده پرامپت و چک‌لیست ۶ گام نصب." />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="canonical" href="/sazeh-plugin-blueprint-guide.html" />
+  <meta property="og:type" content="article" />
+  <meta property="og:locale" content="fa_IR" />
+  <meta property="og:title" content="استاندارد عمومی فیلدها و ساخت هر پلاگین — پلتفرم SaaS سازه" />
+  <meta property="og:description" content="مرجع استاندارد ۲.۰ (بدون مثال) ساخت و نصب پلاگین در Sazeh SaaS: ۷ دسته فیلد، ۸ قانون، قفل پلن، سازنده پرامپت و چک‌لیست ۶ گام نصب." />
+  <meta property="og:url" content="/sazeh-plugin-blueprint-guide.html" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="استاندارد عمومی فیلدها و ساخت هر پلاگین — پلتفرم SaaS سازه" />
+  <meta name="twitter:description" content="مرجع استاندارد ۲.۰ (بدون مثال) ساخت و نصب پلاگین در Sazeh SaaS: ۷ دسته فیلد، ۸ قانون، قفل پلن، سازنده پرامپت و چک‌لیست ۶ گام نصب." />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap" />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-muted: #f1f5f9;
+      --ink: #0f172a;
+      --ink-2: #334155;
+      --ink-3: #64748b;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --accent: #0369a1;
+      --accent-hover: #075985;
+      --accent-soft: #f0f9ff;
+      --accent-border: #bae6fd;
+      --ok: #15803d;
+      --warn: #b45309;
+      --danger: #b91c1c;
+      --dark-panel: #0f172a;
+      --radius-sm: 6px;
+      --radius: 10px;
+      --radius-lg: 14px;
+      --font-sans: 'Vazirmatn', 'Tahoma', system-ui, -apple-system, sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      font-size: 16px;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background-color: var(--bg);
+      color: var(--ink);
+      line-height: 1.75;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+    button, input, select, textarea { font-family: inherit; }
+
+    .mono {
+      font-family: var(--font-mono);
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.84em;
+    }
+    .num { font-variant-numeric: tabular-nums; }
+
+    .container {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Top bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-inner {
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-weight: 800;
+      font-size: 0.94rem;
+      color: var(--ink);
+    }
+    .brand-mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: var(--dark-panel);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .topnav {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .topnav::-webkit-scrollbar { display: none; }
+    .topnav a {
+      font-size: 0.84rem;
+      font-weight: 500;
+      color: var(--ink-2);
+      white-space: nowrap;
+      padding: 6px 2px;
+      border-bottom: 2px solid transparent;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+    .topnav a:hover, .topnav a.is-active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    .btn-primary, .btn-secondary, .btn-dark {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 38px;
+      padding: 0 16px;
+      border-radius: var(--radius-sm);
+      font-size: 0.83rem;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-primary {
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-secondary {
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .btn-secondary:hover { background: var(--surface-muted); border-color: #94a3b8; }
+    .btn-dark {
+      border: 1px solid var(--dark-panel);
+      background: var(--dark-panel);
+      color: #ffffff;
+    }
+    .btn-dark:hover { background: #1e293b; }
+
+    /* Hero */
+    .hero {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 48px 0 38px;
+    }
+    .hero-meta {
+      font-size: 0.81rem;
+      color: var(--ink-3);
+      font-weight: 500;
+      margin-bottom: 12px;
+    }
+    .hero-meta .sep { margin: 0 8px; color: var(--border-strong); }
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(1.7rem, 3vw, 2.45rem);
+      line-height: 1.3;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      max-width: 28ch;
+    }
+    .hero-lead {
+      margin: 0 0 24px;
+      font-size: 0.98rem;
+      color: var(--ink-2);
+      max-width: 68ch;
+      line-height: 1.85;
+    }
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 32px;
+    }
+    .metrics-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-top: 1px solid var(--border);
+      padding-top: 22px;
+      gap: 20px;
+    }
+    .metric-item {
+      padding-left: 16px;
+      border-left: 1px solid var(--border);
+    }
+    .metric-item:last-child { border-left: none; padding-left: 0; }
+    .metric-value {
+      font-size: 1.38rem;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.3;
+      margin-bottom: 4px;
+    }
+    .metric-value.mono {
+      font-size: 1.05rem;
+      color: var(--accent-hover);
+      direction: ltr;
+      text-align: center;
+    }
+    .metric-label { font-size: 0.81rem; color: var(--ink-3); line-height: 1.5; }
+
+    /* Sections */
+    .section {
+      padding: 52px 0;
+      border-bottom: 1px solid var(--border);
+      scroll-margin-top: 72px;
+    }
+    .section-white { background: var(--surface); }
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .section-kicker {
+      font-size: 0.79rem;
+      font-weight: 700;
+      color: var(--accent-hover);
+      margin-bottom: 5px;
+    }
+    .section h2 {
+      margin: 0 0 6px;
+      font-size: clamp(1.28rem, 2.1vw, 1.68rem);
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.35;
+    }
+    .section-desc {
+      margin: 0;
+      font-size: 0.91rem;
+      color: var(--ink-2);
+      max-width: 70ch;
+    }
+
+    /* Panel */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .panel-header {
+      padding: 15px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #fcfdff;
+    }
+    .panel-title { margin: 0; font-size: 0.94rem; font-weight: 700; color: var(--ink); }
+    .panel-sub { font-size: 0.79rem; color: var(--ink-3); }
+
+    /* Token bar */
+    .token-bar {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--surface);
+      overflow: hidden;
+      margin-bottom: 22px;
+    }
+    .token-cell { padding: 12px 14px; border-left: 1px solid var(--border); }
+    .token-cell:last-child { border-left: none; }
+    .token-cell code { display: inline-block; margin-bottom: 3px; }
+    .token-cell span { display: block; font-size: 0.77rem; color: var(--ink-3); line-height: 1.45; }
+
+    /* Segmented */
+    .segmented {
+      display: inline-flex;
+      flex-wrap: wrap;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 3px;
+      gap: 3px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--ink-2);
+      font-size: 0.81rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .seg-btn:hover { color: var(--ink); }
+    .seg-btn.is-active {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    /* Filter */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .search-box {
+      position: relative;
+      width: 280px;
+      max-width: 100%;
+    }
+    .search-box input {
+      width: 100%;
+      height: 38px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      padding: 0 36px 0 34px;
+      font-size: 0.84rem;
+      color: var(--ink);
+    }
+    .search-box input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(3, 105, 161, 0.16);
+    }
+    .search-clear {
+      position: absolute;
+      inset-inline-end: 7px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 22px;
+      height: 22px;
+      border: none;
+      border-radius: 50%;
+      background: var(--surface-muted);
+      color: var(--ink-2);
+      font-size: 0.95rem;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .search-clear[hidden] { display: none; }
+    .search-clear:hover { background: var(--border-strong); color: var(--ink); }
+    .search-box svg {
+      position: absolute;
+      inset-inline-start: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--ink-3);
+      pointer-events: none;
+    }
+
+    /* Tables */
+    .ref-group { margin-bottom: 20px; }
+    .ref-group:last-child { margin-bottom: 0; }
+    .ref-group.is-hidden { display: none; }
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.84rem;
+      text-align: right;
+    }
+    thead th {
+      background: #f8fafc;
+      color: var(--ink-2);
+      font-weight: 700;
+      font-size: 0.78rem;
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 11px 16px;
+      border-bottom: 1px solid var(--border);
+      color: var(--ink-2);
+      vertical-align: top;
+      line-height: 1.65;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: #f8fafc; }
+    tbody tr.is-hidden { display: none; }
+
+    code.key-code {
+      font-family: var(--font-mono);
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-size: 0.79rem;
+      font-weight: 600;
+      color: var(--ink);
+      background: var(--surface-muted);
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      white-space: nowrap;
+      display: inline-block;
+    }
+    code.key-accent {
+      color: var(--accent-hover);
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+    }
+
+    .tag-text { font-size: 0.76rem; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+    .tag-ok { color: var(--ok); }
+    .tag-accent { color: var(--accent-hover); }
+    .tag-warn { color: var(--warn); }
+    .tag-danger { color: var(--danger); }
+
+    .empty-notice {
+      display: none;
+      padding: 32px 20px;
+      text-align: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      color: var(--ink-3);
+      font-size: 0.88rem;
+    }
+    .empty-notice.is-visible { display: block; }
+
+    /* Prompt builder */
+    .builder-grid {
+      display: grid;
+      grid-template-columns: 390px minmax(0, 1fr);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .builder-form {
+      padding: 20px;
+      border-left: 1px solid var(--border);
+      background: #fcfdff;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .form-note {
+      font-size: 0.78rem;
+      color: var(--ink-3);
+      margin: 0 0 2px;
+      line-height: 1.6;
+    }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label {
+      font-size: 0.79rem;
+      font-weight: 700;
+      color: var(--ink-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .field label .hint { font-weight: 400; color: var(--ink-3); font-size: 0.72rem; }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 0.85rem;
+      padding: 8px 10px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .field textarea { resize: vertical; min-height: 62px; line-height: 1.65; }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(3, 105, 161, 0.16);
+    }
+
+    .derived-summary {
+      padding: 11px 13px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      font-size: 0.77rem;
+      color: var(--ink-2);
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 5px;
+    }
+    .derived-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px dashed var(--border);
+      padding-bottom: 4px;
+    }
+    .derived-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .derived-row strong { color: var(--accent-hover); font-weight: 600; }
+
+    .builder-output { display: flex; flex-direction: column; min-width: 0; }
+    .output-bar {
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface);
+    }
+    .output-title { font-size: 0.88rem; font-weight: 700; color: var(--ink); }
+    .output-meta { font-size: 0.75rem; color: var(--ink-3); }
+    .output-actions { display: flex; align-items: center; gap: 8px; }
+    .prompt-sheet {
+      margin: 0;
+      padding: 20px 22px;
+      flex: 1;
+      background: #0f172a;
+      color: #f1f5f9;
+      font-family: var(--font-sans);
+      font-size: 0.85rem;
+      line-height: 1.9;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-y: auto;
+      max-height: 540px;
+      direction: rtl;
+      text-align: right;
+      unicode-bidi: plaintext;
+    }
+    .copy-feedback {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--ok);
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .copy-feedback.is-visible { opacity: 1; }
+
+    /* Diagram */
+    .diagram-frame {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      overflow-x: auto;
+    }
+    .diagram-frame svg { display: block; width: 100%; min-width: 780px; height: auto; }
+    .diagram-caption {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.79rem;
+      color: var(--ink-3);
+    }
+    .legend-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); font-size: 0.78rem; }
+    .legend-swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      display: inline-block;
+      border: 1px solid transparent;
+    }
+
+    /* Rules */
+    .rules-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      border-top: none;
+    }
+    .rule-cell {
+      padding: 17px 20px;
+      border-bottom: 1px solid var(--border);
+      border-left: 1px solid var(--border);
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+    }
+    .rule-cell:nth-child(2n) { border-left: none; }
+    .rule-cell:nth-last-child(-n+2) { border-bottom: none; }
+    .rule-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      background: var(--dark-panel);
+      color: #ffffff;
+      font-size: 0.8rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+    }
+    .rule-cell h4 { margin: 0 0 4px; font-size: 0.89rem; font-weight: 700; color: var(--ink); }
+    .rule-cell p { margin: 0; font-size: 0.81rem; color: var(--ink-2); line-height: 1.7; }
+
+    /* Split */
+    .split-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      margin-top: 20px;
+      overflow: hidden;
+    }
+    .split-col { padding: 20px 22px; }
+    .split-col:first-child { border-left: 1px solid var(--border); }
+    .split-col h3 { margin: 0 0 4px; font-size: 0.96rem; font-weight: 800; color: var(--ink); }
+    .split-col .col-sub { margin: 0 0 14px; font-size: 0.8rem; color: var(--ink-3); }
+    .clean-list { list-style: none; margin: 0; padding: 0; }
+    .clean-list li {
+      padding: 9px 0;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.84rem;
+      color: var(--ink-2);
+    }
+    .clean-list li strong { color: var(--ink); font-weight: 700; display: block; margin-bottom: 1px; }
+
+    /* Install */
+    .install-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 340px;
+      gap: 20px;
+      align-items: start;
+      margin-top: 20px;
+    }
+    .progress-bar-wrap { display: flex; align-items: center; gap: 12px; }
+    .progress-track {
+      width: 140px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--ok);
+      transition: width 0.25s ease;
+    }
+    .step-item {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      transition: background 0.15s ease;
+    }
+    .step-item:last-child { border-bottom: none; }
+    .step-item.is-done { background: #f8fdf9; }
+    .step-check {
+      width: 19px;
+      height: 19px;
+      margin-top: 3px;
+      accent-color: var(--ok);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .step-body { flex: 1; min-width: 0; }
+    .step-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 3px;
+    }
+    .step-index {
+      font-size: 0.77rem;
+      font-weight: 700;
+      color: var(--accent-hover);
+      font-variant-numeric: tabular-nums;
+    }
+    .step-item.is-done .step-title { color: var(--ok); }
+    .step-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .step-desc { margin: 0 0 8px; font-size: 0.82rem; color: var(--ink-2); }
+    .cmd-line {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--dark-panel);
+      color: #e2e8f0;
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+      font-family: var(--font-mono);
+      font-size: 0.77rem;
+      direction: ltr;
+      margin-top: 6px;
+      overflow-x: auto;
+    }
+    .cmd-line span { white-space: nowrap; }
+    .cmd-copy {
+      position: sticky;
+      inset-inline-end: 0;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #f8fafc;
+      font-family: var(--font-sans);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 4px;
+      cursor: pointer;
+      flex-shrink: 0;
+      white-space: nowrap;
+      box-shadow: -8px 0 12px var(--dark-panel);
+    }
+    .cmd-copy:hover { background: #334155; }
+
+    .tree-box {
+      padding: 18px 20px;
+      font-family: var(--font-mono);
+      font-size: 0.77rem;
+      line-height: 1.9;
+      direction: ltr;
+      text-align: left;
+      color: var(--ink-2);
+      background: #fcfdff;
+    }
+    .tree-dir { color: var(--ink); font-weight: 600; }
+    .status-note {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 15px 20px;
+      border-top: 1px solid var(--border);
+      font-size: 0.79rem;
+      color: var(--ink-2);
+    }
+    .status-note-head { display: flex; justify-content: space-between; gap: 8px; }
+    .tree-note {
+      font-family: var(--font-sans);
+      direction: rtl;
+      font-size: 0.75rem;
+      color: var(--ink-3);
+      margin-top: 6px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      line-height: 1.7;
+    }
+
+    /* Footer */
+    .footer { padding: 26px 0 38px; color: var(--ink-3); font-size: 0.81rem; }
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .footer a { color: var(--accent-hover); font-weight: 600; }
+
+    /* Responsive */
+    @media (max-width: 1024px) {
+      .builder-grid, .install-layout { grid-template-columns: 1fr; }
+      .builder-form { border-left: none; border-bottom: 1px solid var(--border); }
+      .token-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .token-cell { border-bottom: 1px solid var(--border); }
+      .token-cell:nth-child(2n) { border-left: none; }
+      .token-cell:last-child { grid-column: 1 / -1; border-left: none; border-bottom: none; }
+    }
+    @media (max-width: 820px) {
+      .topnav { display: none; }
+      .mobile-nav { display: inline-block; }
+      .metrics-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .metric-item:nth-child(2) { border-left: none; padding-left: 0; }
+      .split-grid, .rules-grid { grid-template-columns: 1fr; }
+      .split-col:first-child, .rule-cell { border-left: none; }
+      .split-col:first-child { border-bottom: 1px solid var(--border); }
+      .rule-cell:nth-last-child(2) { border-bottom: 1px solid var(--border); }
+    }
+    @media (max-width: 560px) {
+      .container { padding: 0 16px; }
+      .field-row, .token-bar, .metrics-strip { grid-template-columns: 1fr; }
+      .token-cell { border-left: none; }
+      .token-cell:last-child { border-bottom: none; }
+      .metric-item {
+        border-left: none;
+        border-bottom: 1px solid var(--border);
+        padding: 0 0 14px;
+      }
+      .metric-item:last-child { border-bottom: none; padding-bottom: 0; }
+    }
+
+    /* Accessibility */
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+    .skip-link {
+      position: absolute;
+      top: -100px;
+      right: 16px;
+      z-index: 1000;
+      background: var(--dark-panel);
+      color: #ffffff;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 0.84rem;
+      font-weight: 700;
+      text-decoration: none;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
+    }
+    .skip-link:focus { top: 12px; }
+
+    .mobile-nav {
+      display: none;
+      height: 36px;
+      max-width: 175px;
+      padding-block: 0;
+      padding-inline: 10px 28px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background-color: var(--surface);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23334155' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: left 9px center;
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+    }
+
+    .validation-box {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      color: #92400e;
+      font-size: 0.78rem;
+      line-height: 1.7;
+      margin-bottom: 12px;
+    }
+    .validation-box[hidden] { display: none; }
+    .validation-box ul { margin: 4px 16px 0 0; padding: 0; }
+
+    /* Print */
+    @page { size: A4; margin: 14mm; }
+    @media print {
+      .topbar, .mobile-nav, .skip-link, .hero-actions, .output-actions,
+      .filter-bar, .search-clear, .copy-feedback, .builder-form,
+      .validation-box, .cmd-copy, #resetChecklistBtn, #resetPromptBtn {
+        display: none !important;
+      }
+      body { background: #ffffff; color: #000000; font-size: 10.5pt; }
+      .section { padding: 18px 0; break-inside: avoid; }
+      .builder-grid { grid-template-columns: 1fr; }
+      .prompt-sheet {
+        background: #f8fafc;
+        color: #0f172a;
+        border: 1px solid #cbd5e1;
+        max-height: none;
+      }
+      .diagram-frame svg { min-width: 0; }
+      .cmd-line {
+        background: #f1f5f9;
+        color: #0f172a;
+        border: 1px solid #cbd5e1;
+      }
+    }
+  </style>
+</head>
+<body id="top">
+  <a href="#main-content" class="skip-link">پرش به محتوای اصلی</a>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#top" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="3" width="8" height="8" rx="1.5" stroke="#38bdf8" stroke-width="2" />
+            <rect x="13" y="3" width="8" height="8" rx="1.5" stroke="#e2e8f0" stroke-width="2" />
+            <rect x="3" y="13" width="8" height="8" rx="1.5" stroke="#e2e8f0" stroke-width="2" />
+            <path d="M17 13v8M13 17h8" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </span>
+        <span>استاندارد پلاگین سازه</span>
+      </a>
+      <nav class="topnav" aria-label="بخش‌های مرجع">
+        <a href="#fields">۷ دسته فیلد</a>
+        <a href="#architecture">دیاگرام ارتباط</a>
+        <a href="#gating">قفل پلن</a>
+        <a href="#prompt">قالب پرامپت</a>
+        <a href="#install">نحوه نصب</a>
+      </nav>
+      <select class="mobile-nav" id="mobileNav" aria-label="پرش به بخش">
+        <option value="#fields">۷ دسته فیلد</option>
+        <option value="#architecture">دیاگرام ارتباط</option>
+        <option value="#gating">قفل پلن</option>
+        <option value="#prompt">قالب پرامپت</option>
+        <option value="#install">نحوه نصب</option>
+      </select>
+      <button type="button" class="btn-primary" id="printGuideBtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 6 2 18 2 18 9"></polyline>
+          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+          <rect x="6" y="14" width="12" height="8"></rect>
+        </svg>
+        <span>چاپ / PDF</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="main-content">
+  <section class="hero">
+    <div class="container">
+      <div class="hero-meta">
+        <span>Sazeh Plugin Standard 2.0</span>
+        <span class="sep">·</span>
+        <span>مرجع عمومی بدون مثال</span>
+        <span class="sep">·</span>
+        <span>SaaS چندمستاجری + نصب مستقل</span>
+        <span class="sep">·</span>
+        <span>دیتابیس مشترک + اختصاصی</span>
+        <span class="sep">·</span>
+        <span>حداقل هسته <span class="mono">1.2.0</span></span>
+      </div>
+      <h1>استاندارد ۲.۰ ساخت، امنیت و اتصال هر پلاگین در پلتفرم سازه</h1>
+      <p class="hero-lead">
+        این سند مرجع رسمی و کاملاً عمومی برای تولید <strong>هر پلاگین دامنه جدید</strong> (بدون وابستگی به هیچ صنعت یا مثال خاص) در هر دو حالت بهره‌برداری <strong>SaaS چندمستاجری و نصب مستقل</strong> (<span class="mono">operating_mode</span>) و هر دو مدل <strong>دیتابیس مشترک و اختصاصی</strong> (<span class="mono">/admin/databases</span>) است.
+        تمام ۷ دسته فیلد ارتباطی، سرویس مرکزی <span class="mono">SubscriptionAccessService</span>، کنترل اتمیک سهمیه، تفکیک سه‌گانه نقش‌های ایزوله، ماتریس دقیق دسترسی هنگام انقضا، مایگریشن ایمن با اتصال صریح، پروتکل امنیتی نصب ZIP و سازنده پرامپت معتبرسازی‌شده در اینجا گردآوری شده است.
+      </p>
+      <div class="hero-actions">
+        <a href="#fields" class="btn-dark">مشاهده ۷ دسته فیلد ارتباطی</a>
+        <a href="#gating" class="btn-secondary">ماتریس دسترسی و انقضا</a>
+        <a href="#prompt" class="btn-secondary">سازنده پرامپت ۲.۰</a>
+        <a href="#install" class="btn-secondary">امنیت ZIP و چک‌لیست نصب</a>
+      </div>
+      <div class="metrics-strip">
+        <div class="metric-item">
+          <div class="metric-value num">۷ دسته</div>
+          <div class="metric-label">فیلدها و کلیدهای استاندارد اتصال هسته به پلاگین</div>
+        </div>
+        <div class="metric-item">
+          <div class="metric-value mono">plugin.&lt;key&gt;</div>
+          <div class="metric-label">کلید واحد فعال‌سازی پلاگین روی پلن و فضای کاری</div>
+        </div>
+        <div class="metric-item">
+          <div class="metric-value num">مرجع واحد</div>
+          <div class="metric-label"><span class="mono">SubscriptionAccessService</span> + سهمیه اتمیک</div>
+        </div>
+        <div class="metric-item">
+          <div class="metric-value num">۲ × ۲</div>
+          <div class="metric-label">SaaS / مستقل + دیتابیس مشترک / اختصاصی</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="fields">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">بخش اول · فیلدهای ارتباطی هسته و پلاگین</div>
+          <h2>هفت دسته فیلد و کلید استاندارد برای هر پلاگین</h2>
+          <p class="section-desc">
+            در تمام جداول زیر، نشانگرهای داخل <span class="mono">&lt;...&gt;</span> متغیرهای اختصاصی پلاگین جدید شما هستند و هنگام پیاده‌سازی جایگزین می‌شوند.
+          </p>
+        </div>
+      </div>
+
+      <div class="token-bar" aria-label="راهنمای متغیرهای عمومی">
+        <div class="token-cell">
+          <code class="key-code key-accent">&lt;Name&gt;</code>
+          <span>نام انگلیسی پوشه و کلاس (<span class="mono">StudlyCase</span>)</span>
+        </div>
+        <div class="token-cell">
+          <code class="key-code key-accent">&lt;key&gt;</code>
+          <span>کلید یکتای پلاگین (<span class="mono">snake_case</span>)</span>
+        </div>
+        <div class="token-cell">
+          <code class="key-code">&lt;slug&gt;</code>
+          <span>اسلاگ مسیر و اسکیل (<span class="mono">kebab-case</span>)</span>
+        </div>
+        <div class="token-cell">
+          <code class="key-code">&lt;prefix&gt;_</code>
+          <span>پیشوند یکتای جداول دیتابیس</span>
+        </div>
+        <div class="token-cell">
+          <code class="key-code">&lt;entity&gt; / &lt;capability&gt;</code>
+          <span>نام موجودیت عددی یا قابلیت بولین</span>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <div class="segmented" role="group" aria-label="فیلتر دسته‌های فیلد">
+          <button type="button" class="seg-btn is-active" data-filter="all" aria-pressed="true">همه دسته‌ها</button>
+          <button type="button" class="seg-btn" data-filter="g1" aria-pressed="false">۱. شناسایی و ثبت</button>
+          <button type="button" class="seg-btn" data-filter="g2" aria-pressed="false">۲. چندمستاجری</button>
+          <button type="button" class="seg-btn" data-filter="g3" aria-pressed="false">۳. پلن و سهمیه</button>
+          <button type="button" class="seg-btn" data-filter="g4" aria-pressed="false">۴. پرداخت و اشتراک</button>
+          <button type="button" class="seg-btn" data-filter="g5" aria-pressed="false">۵. منوی اختصاصی</button>
+          <button type="button" class="seg-btn" data-filter="g6" aria-pressed="false">۶. کاربر و نقش</button>
+          <button type="button" class="seg-btn" data-filter="g7" aria-pressed="false">۷. پشتیبان‌گیری</button>
+          <button type="button" class="seg-btn" data-filter="rules" aria-pressed="false">۸ قانون الزامی</button>
+        </div>
+        <div class="search-box">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input id="refSearch" type="search" placeholder="جستجوی نام فیلد، جدول یا کلید..." aria-label="جستجو در فیلدها و جداول" />
+          <button type="button" class="search-clear" id="refSearchClear" aria-label="پاک کردن جستجو" hidden>×</button>
+        </div>
+      </div>
+
+      <!-- Group 1 -->
+      <div class="ref-group panel" data-group="g1">
+        <div class="panel-header">
+          <h3 class="panel-title">دسته ۱ · شناسایی و ثبت پلاگین (<span class="mono">core_plugin_manifests</span> / <span class="mono">Sazeh\Core\Contracts\ManifestAwarePluginContract</span>)</h3>
+          <span class="panel-sub">نمایش در <span class="mono">/admin/plugins</span> و <span class="mono">/admin/platform-config</span></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">دسته ۱ · شناسایی و ثبت پلاگین</caption>
+            <thead>
+              <tr>
+                <th scope="col">فیلد / متد</th>
+                <th scope="col">الگوی مقدار</th>
+                <th scope="col">نوع / جدول مرتبط</th>
+                <th scope="col">نقش و قاعده الزامی</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="key-code key-accent">plugin_key</code> · <code class="key-code">key()</code></td>
+                <td><code class="key-code">&lt;key&gt;</code></td>
+                <td>رشته یکتا · <span class="mono">core_plugin_manifests</span></td>
+                <td>شناسه اصلی و محور تمام ارتباط‌های پلاگین در کل پلتفرم (<span class="mono">snake_case</span>)</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">is_active</code></td>
+                <td><code class="key-code">0</code> یا <code class="key-code">1</code></td>
+                <td>بولین · <span class="mono">core_plugin_manifests</span></td>
+                <td>وضعیت فعال یا غیرفعال بودن سراسری پلاگین در <span class="mono">/admin/plugins</span></td>
+              </tr>
+              <tr>
+                <td><code class="key-code">composer_package</code></td>
+                <td><code class="key-code">string</code> (الزامی)</td>
+                <td>رشته · <span class="mono">core_plugin_manifests</span></td>
+                <td>شناسه بسته پلاگین در جدول رجیستری (نباید <span class="mono">NULL</span> باشد)</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">version</code> · <code class="key-code">min_core_version</code></td>
+                <td><code class="key-code">semver</code></td>
+                <td>متدهای <span class="mono">version()</span> و <span class="mono">minCoreVersion()</span></td>
+                <td>نسخه جاری پلاگین و حداقل نسخه سازگار هسته پیش از فعال‌سازی</td>
+              </tr>
+              <tr>
+                <td><code class="key-code key-accent">dependencies</code></td>
+                <td><code class="key-code">[]</code></td>
+                <td>آرایه · <span class="mono">dependencies()</span></td>
+                <td>فقط کلید سایر پلاگین‌های دامنه؛ در نبود وابستگی خالی باشد (نام ماژول‌های هسته ممنوع)</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">supportedModes</code></td>
+                <td><code class="key-code">single_owner</code> · <code class="key-code">single_team</code> · <code class="key-code">saas_multi_tenant</code> · <code class="key-code">marketplace</code></td>
+                <td>آرایه · <span class="mono">supportedModes()</span></td>
+                <td>اعلام حالت‌های بهره‌برداری سازگار با هسته</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">homeRoute</code></td>
+                <td><code class="key-code">&lt;key&gt;.home</code></td>
+                <td>رشته مسیر · <span class="mono">/p/&lt;slug&gt;</span></td>
+                <td>نام مسیر صفحه اصلی عمومی پلاگین</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">settingsSchema()</code></td>
+                <td>گروه <code class="key-code">plugin_&lt;key&gt;</code></td>
+                <td>طرحواره فیلدها</td>
+                <td>ساخت خودکار تب تنظیمات پلاگین داخل <span class="mono">/admin/platform-config</span></td>
+              </tr>
+              <tr>
+                <td><code class="key-code">manifest()</code></td>
+                <td><code class="key-code">id</code>, <code class="key-code">name</code>, <code class="key-code">description</code>, <code class="key-code">icon</code>, <code class="key-code">category</code>, <code class="key-code">tables</code>, <code class="key-code">migrations</code>, <code class="key-code">permissions</code>, <code class="key-code key-accent">pages</code>, <code class="key-code">menus</code></td>
+                <td>آرایه ساختاری</td>
+                <td>معرفی کامل فراداده، فهرست جداول، مایگریشن‌ها، مجوزها و منوهای پلاگین به هسته</td>
+              </tr>
+              <tr>
+                <td><code class="key-code key-accent">publicActorRoles()</code> · <code class="key-code key-accent">domainEvents()</code></td>
+                <td><code class="key-code">array</code> (یا <code class="key-code">[]</code>)</td>
+                <td>متدهای الزامی <span class="mono">Sazeh\Core\Contracts\DomainPluginContract</span></td>
+                <td>پیاده‌سازی هر دو متد اجباری است؛ در نبود نقش عمومی یا رویداد، آرایه خالی <span class="mono">[]</span> برگردانند تا خطای <span class="mono">FatalError</span> کلاس انتزاعی رخ ندهد</td>
+              </tr>
+              <tr>
+                <td><code class="key-code key-accent">DomainPluginRegistry::register()</code></td>
+                <td><code class="key-code">&lt;Name&gt;Plugin::class</code></td>
+                <td>داخل <span class="mono">&lt;Name&gt;ServiceProvider::boot()</span></td>
+                <td>ثبت الزامی کلاس پلاگین در <span class="mono">Sazeh\Core\Plugins\DomainPluginRegistry</span> هنگام <span class="mono">boot()</span>؛ بدون این خط، افزونه در <span class="mono">/admin/plugins</span> و <span class="mono">/admin/databases</span> به‌عنوان «نصب‌شده» شناسایی نمی‌شود</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Group 2 -->
+      <div class="ref-group panel" data-group="g2">
+        <div class="panel-header">
+          <h3 class="panel-title">دسته ۲ · جداسازی مشتریان و چندمستاجری (<span class="mono">core_workspaces</span> و جداول <span class="mono">&lt;prefix&gt;_*</span>)</h3>
+          <span class="panel-sub">مدیریت خودکار توسط <span class="mono">CurrentContext</span> و <span class="mono">BelongsToWorkspace</span></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">دسته ۲ · جداسازی مشتریان و چندمستاجری</caption>
+            <thead>
+              <tr>
+                <th scope="col">جدول</th>
+                <th scope="col">فیلدها / ایندکس‌ها</th>
+                <th scope="col">مسئول نوشتن</th>
+                <th scope="col">نقش در جداسازی داده‌ها</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="key-code">core_workspaces</code></td>
+                <td><code class="key-code">id</code>, <code class="key-code">uuid</code>, <code class="key-code">owner_id</code>, <code class="key-code">type</code></td>
+                <td>هسته SaaS</td>
+                <td>شناسه یکتای هر فضای کاری / مستاجر (ستون <span class="mono">uuid</span> الزامی است)</td>
+              </tr>
+              <tr>
+                <td><code class="key-code key-accent">&lt;prefix&gt;_*</code> (تمام جداول پلاگین)</td>
+                <td><code class="key-code key-accent">workspace_id</code> (ایندکس‌شده)</td>
+                <td>پلاگین</td>
+                <td>تفکیک کامل رکوردهای هر مشتری از مشتریان دیگر</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">&lt;prefix&gt;_*</code> (رکوردهای دارای کد/اسلاگ)</td>
+                <td><code class="key-code">UNIQUE(workspace_id, code)</code></td>
+                <td>پلاگین</td>
+                <td>یکتایی در سطح هر فضای کاری؛ جلوگیری از تداخل کد بین دو مستاجر</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">users</code> · <code class="key-code">core_roles</code> · <code class="key-code">core_memberships</code></td>
+                <td><code class="key-code">id</code>, <code class="key-code">user_id</code>, <code class="key-code">workspace_id</code>, <code class="key-code">role_id</code></td>
+                <td>هسته SaaS</td>
+                <td>احراز هویت، عضویت در تیم و کنترل نقش‌ها بدون ساخت جدول کاربر جدید</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">platform_settings</code> (دیتابیس اختصاصی)</td>
+                <td><code class="key-code">group_name = 'plugin_databases'</code> · <code class="key-code">setting_key = '&lt;key&gt;'</code> (<span class="mono">is_encrypted = 1</span>)</td>
+                <td>هسته (<span class="mono">/admin/databases</span> و <span class="mono">/admin/plugins</span>)</td>
+                <td>ذخیره رمزنگاری‌شده تنظیمات اتصال اختصاصی (<span class="mono">MySQL/MariaDB</span> یا <span class="mono">SQLite</span> در <span class="mono">database/plugins/&lt;key&gt;.sqlite</span>) بدون ویرایش <span class="mono">.env</span> یا <span class="mono">config/database.php</span></td>
+              </tr>
+              <tr>
+                <td>مسیریابی پویای اتصال دیتابیس</td>
+                <td><code class="key-code">PluginDatabaseManager::activeConnectionName('&lt;key&gt;')</code> → <code class="key-code">plugin_&lt;key&gt;</code></td>
+                <td>هسته + <span class="mono">&lt;Name&gt;Db</span></td>
+                <td>ثبت خودکار اتصال در زمان بوت و هدایت ایمن مدل‌ها و مایگریشن‌های صریح (<span class="mono">Schema::connection()</span>) بدون تغییر اتصال سراسری در حالت Octane</td>
+              </tr>
+              <tr>
+                <td>قانون ایزوله‌سازی بین‌دیتابیسی</td>
+                <td><code class="key-code">unsignedBigInteger()-&gt;index()</code> (بدون <span class="mono">FOREIGN KEY</span>)</td>
+                <td>مایگریشن‌های پلاگین</td>
+                <td>جداول هسته روی اتصال اصلی باقی می‌مانند؛ تعریف کلید خارجی یا <span class="mono">JOIN</span> بین اتصال هسته و دیتابیس اختصاصی پلاگین ممنوع است</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Group 3 -->
+      <div class="ref-group panel" data-group="g3">
+        <div class="panel-header">
+          <h3 class="panel-title">دسته ۳ · اتصال پلاگین به پلن و سهمیه‌ها (<span class="mono">/admin/panels</span> ↔ <span class="mono">PlanSynchronizer</span>)</h3>
+          <span class="panel-sub">انتقال خودکار از پلن به فضای کاری هنگام خرید یا تمدید</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">دسته ۳ · اتصال پلاگین به پلن و سهمیه‌ها</caption>
+            <thead>
+              <tr>
+                <th scope="col">کلید / جدول</th>
+                <th scope="col">الگو / ستون‌های دقیق</th>
+                <th scope="col">نوع مقدار</th>
+                <th scope="col">نقش در اتصال پلن</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>کلید مجوز پلاگین</td>
+                <td><code class="key-code key-accent">plugin.&lt;key&gt;</code> (<span class="mono">enabled = 1, limit_value = 1, is_unlimited = 1</span>)</td>
+                <td>بولین (فعال / غیرفعال)</td>
+                <td>کلید اصلی فعال بودن پلاگین روی یک پلن و یک فضای کاری در جدول ویژگی‌های هسته</td>
+              </tr>
+              <tr>
+                <td>سهمیه عددی (<span class="mono">billableFeatures</span>)</td>
+                <td><code class="key-code">&lt;key&gt;_max_&lt;entity&gt;</code> (<span class="mono">type, label, default</span>)</td>
+                <td>عدد صحیح (<span class="mono">0 = نامحدود</span>)</td>
+                <td>تعیین سقف مجاز ثبت رکورد در هر پلن؛ نمایش خودکار زیر تیک <span class="mono">plugin.&lt;key&gt;</span> در <span class="mono">/admin/panels</span></td>
+              </tr>
+              <tr>
+                <td>قابلیت بولین (<span class="mono">billableFeatures</span>)</td>
+                <td><code class="key-code">&lt;key&gt;_&lt;capability&gt;</code> (<span class="mono">type, label, default</span>)</td>
+                <td>بولین (<span class="mono">0</span> یا <span class="mono">1</span>)</td>
+                <td>فعال یا غیرفعال کردن یک قابلیت خاص در پلن‌های مختلف؛ نمایش خودکار زیر تیک <span class="mono">plugin.&lt;key&gt;</span> در <span class="mono">/admin/panels</span></td>
+              </tr>
+              <tr>
+                <td><code class="key-code">panel_definitions</code> · <code class="key-code">core_plans</code></td>
+                <td><code class="key-code">id</code>, <code class="key-code">code</code>, <code class="key-code">slug</code>, <code class="key-code">name</code></td>
+                <td>مرجع پلن</td>
+                <td>تعریف پلن‌های قابل فروش و کلید خارجی جدول سهمیه‌ها</td>
+              </tr>
+              <tr>
+                <td><code class="key-code key-accent">core_plan_features</code></td>
+                <td><code class="key-code">plan_id</code>, <code class="key-code">feature</code>, <code class="key-code">enabled</code>, <code class="key-code">limit_value</code>, <code class="key-code">is_unlimited</code></td>
+                <td>سهمیه سطح پلن</td>
+                <td>ذخیره تیک <span class="mono">plugin.&lt;key&gt;</span> و سقف‌های هر پلن پس از ذخیره در پنل مالک</td>
+              </tr>
+              <tr>
+                <td><code class="key-code key-accent">core_workspace_features</code></td>
+                <td><code class="key-code">workspace_id</code>, <code class="key-code">feature</code>, <code class="key-code">enabled</code>, <code class="key-code">limit_value</code>, <code class="key-code">is_unlimited</code></td>
+                <td>سهمیه سطح مشتری</td>
+                <td>کپی خودکار از پلن به فضای کاری پس از خرید/تمدید؛ مرجع نهایی نگهبان سهمیه</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">ps_plans</code></td>
+                <td><code class="key-code">modules</code></td>
+                <td>آرایه JSON (<span class="mono">["&lt;key&gt;"]</span>)</td>
+                <td>نسخه همگام‌سازی‌شده خودکار توسط <span class="mono">PlanSynchronizer</span> برای خوانش سریع و سازگاری؛ مرجع اصلی مجوزها و سهمیه‌ها <span class="mono">core_plan_features</span> است</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Group 4 -->
+      <div class="ref-group panel" data-group="g4">
+        <div class="panel-header">
+          <h3 class="panel-title">دسته ۴ · بررسی پرداخت، اشتراک و تاریخ انقضا (<span class="mono">/panel/panels</span>)</h3>
+          <span class="panel-sub">فقط خواندنی توسط پلاگین؛ تسویه و تمدید صرفاً در هسته مرکزی</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">دسته ۴ · بررسی پرداخت، اشتراک و تاریخ انقضا</caption>
+            <thead>
+              <tr>
+                <th scope="col">جدول / متد</th>
+                <th scope="col">ستون‌ها / مقادیر دقیق</th>
+                <th scope="col">مقدار معتبر</th>
+                <th scope="col">کاربرد</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="key-code key-accent">SubscriptionAccessService</code></td>
+                <td><code class="key-code">Sazeh\Core\Tenancy\SubscriptionAccessService</code></td>
+                <td><strong>تنها مرجع تصمیم‌گیری اشتراک و سهمیه</strong></td>
+                <td>پلاگین‌ها هرگز نباید مستقیماً منطق چند جدول اشتراک را تکرار کنند؛ این سرویس با اولویت قطعی (<span class="mono">standalone</span> ← <span class="mono">panel_orders</span> ← <span class="mono">ps_subscriptions</span> ← <span class="mono">core_subscriptions</span>) و کش ایمن تصمیم می‌گیرد</td>
+              </tr>
+              <tr>
+                <td><code class="key-code key-accent">pluginAccess($wsId, $key)</code></td>
+                <td><code class="key-code">active</code> · <code class="key-code">standalone</code> · <code class="key-code">no_plan</code> · <code class="key-code">expired</code> · <code class="key-code">not_in_plan</code> · <code class="key-code">plugin_inactive</code></td>
+                <td>خروجی بولی <span class="mono">can_read_dashboard</span> · <span class="mono">can_read_sensitive</span> · <span class="mono">can_write</span> · <span class="mono">can_export</span> · <span class="mono">can_download_docs</span></td>
+                <td>در حالت منقضی/بدون پلن، <span class="mono">can_write</span> و <span class="mono">can_export</span> (Excel/CSV) همیشه <span class="mono">false</span> و دسترسی حساس/دانلود سند به‌صورت پیش‌فرض بسته است</td>
+              </tr>
+              <tr>
+                <td><code class="key-code key-accent">runWithAtomicQuota()</code></td>
+                <td><code class="key-code">($wsId, $feature, $countCb, $createCb, $conn)</code></td>
+                <td>تراکنش + قفل انحصاری (<span class="mono">Cache::lock</span>)</td>
+                <td>کنترل اتمیک سهمیه سمت سرور برای جلوگیری از عبور هم‌زمان از سقف (<span class="mono">Race Condition</span>) و دور زدن از طریق API؛ در تکمیل سقف <span class="mono">OverflowException</span> پرتاب می‌کند</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">منابع داخلی هسته</code></td>
+                <td><code class="key-code">panel_orders</code> · <code class="key-code">ps_subscriptions</code> · <code class="key-code">core_subscriptions</code></td>
+                <td>خوانش انحصاری توسط <span class="mono">SubscriptionAccessService</span></td>
+                <td>تغییرات پرداخت و همگام‌سازی پلن کش سرویس را خودکار با <span class="mono">flushCache($wsId)</span> پاک می‌کنند</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">payableTypes()</code></td>
+                <td><code class="key-code">[]</code></td>
+                <td>آرایه خالی (بدون پرداخت مستقل)</td>
+                <td>فروش صرفاً از پنل مرکزی؛ در صورت نیاز به پرداخت موردی فقط از <span class="mono">PayableContract</span> و <span class="mono">UnifiedCheckoutService</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Group 5 -->
+      <div class="ref-group panel" data-group="g5">
+        <div class="panel-header">
+          <h3 class="panel-title">دسته ۵ · اتصال به منو و ثبت صفحات در <span class="mono">ModuleRegistry</span></h3>
+          <span class="panel-sub">بدون ثبت در <span class="mono">ModuleRegistry::pages()</span> منو در <span class="mono">/admin/menus</span> آدرس و نقش نمی‌گیرد</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">دسته ۵ · اتصال به منو و ثبت صفحات در ModuleRegistry</caption>
+            <thead>
+              <tr>
+                <th scope="col">فیلد</th>
+                <th scope="col">الگوی مقدار</th>
+                <th scope="col">نقش در منوی پلتفرم</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="key-code key-accent">مرجع واحد ثبت صفحات</code></td>
+                <td><code class="key-code">&lt;Name&gt;Module::pages()</code> (<code class="key-code">route, panel, title, permission</code>)</td>
+                <td><strong>قرارداد یکتا:</strong> <span class="mono">manifest()</span> فقط مرجع فراداده/معرفی پلاگین است و <span class="mono">&lt;Name&gt;Module::pages()</span> تنها منبع رسمی ثبت صفحات در <span class="mono">ModuleRegistry</span> و همگام‌سازی منوها در <span class="mono">/admin/menus</span> (از ثبت دوگانه و تکراری منو/مسیر خودداری شود)</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">core_menu_items.module</code> · <code class="key-code">key</code></td>
+                <td><code class="key-code">&lt;key&gt;</code> · <code class="key-code">p.&lt;key&gt;_admin</code> / <code class="key-code">w.&lt;key&gt;</code></td>
+                <td>اتصال آیتم منو به پلاگین؛ آیتم فضای کاری (<span class="mono">panel: 'workspace'</span>، <span class="mono">key: 'w.&lt;key&gt;'</span>) خودکار زیر گروه والد <strong>«پلاگین‌ها»</strong> (<span class="mono">w.plugins.group</span>) قرار می‌گیرد</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">route</code> · <code class="key-code">type</code></td>
+                <td><code class="key-code">admin.&lt;key&gt;.index</code> · <code class="key-code">type = 'page'</code></td>
+                <td>نام مسیر لاراولی مقصد (باید هم در <span class="mono">routes.php</span> و هم در <span class="mono">pages()</span> ثبت شود)</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">permission</code></td>
+                <td><code class="key-code">platform-config.view</code> یا <code class="key-code">&lt;key&gt;.view</code></td>
+                <td>برای صفحات پنل مالک <span class="mono">platform-config.view</span> (یا <span class="mono">&lt;key&gt;.admin</span>) و برای هر صفحه فضای کاری همیشه کلید مجوز واقعی پلاگین (مثل <span class="mono">&lt;key&gt;.view</span>، <span class="mono">&lt;key&gt;.create</span>، <span class="mono">&lt;key&gt;.edit</span>، <span class="mono">&lt;key&gt;.delete</span>) بگذارید؛ هرگز <span class="mono">null</span> نگذارید (دستور <span class="mono">sazeh:verify</span> روی <span class="mono">permission =&gt; null</span> هشدار می‌دهد)</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">sort</code> · <code class="key-code">is_active</code></td>
+                <td>عدد صحیح · <code class="key-code">0</code> یا <code class="key-code">1</code></td>
+                <td>ترتیب نمایش آیتم در منو و همگام‌سازی وضعیت فعال با <span class="mono">core_plugin_manifests.is_active</span></td>
+              </tr>
+              <tr>
+                <td><code class="key-code key-accent">منوی داخلی دو‌سطحی</code></td>
+                <td><code class="key-code">views/layouts/&lt;slug&gt;.blade.php</code> · <code class="key-code">parent_id</code></td>
+                <td>برای پلاگین‌های چندبخشی: در سایدبار اصلی فقط لینک ورودی (یا یک گروه تاشوی اختصاصی زیر <span class="mono">w.plugins.group</span>) قرار دهید و زیرصفحه‌ها را به‌صورت نوار تب بالایی یا زیرمنوی داخلی راست‌چین در لایه اختصاصی پلاگین (با <span class="mono">@extends('sazeh::layouts.dashboard')</span>) نمایش دهید تا منوی کل پلتفرم شلوغ نشود</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Group 6 -->
+      <div class="ref-group panel" data-group="g6">
+        <div class="panel-header">
+          <h3 class="panel-title">دسته ۶ · تعریف کاربر، نقش و دسترسی داخل پلاگین</h3>
+          <span class="panel-sub">استفاده مجدد از <span class="mono">users</span> / <span class="mono">core_memberships</span> / <span class="mono">core_roles</span> + قفل دومرحله‌ای (نقش + اشتراک)</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">دسته ۶ · تعریف کاربر، نقش و دسترسی داخل پلاگین</caption>
+            <thead>
+              <tr>
+                <th scope="col">مؤلفه</th>
+                <th scope="col">جدول / کلید استاندارد</th>
+                <th scope="col">قانون پیاده‌سازی در پلاگین</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="key-code key-accent">عدم ساخت جدول کاربر جدید</code></td>
+                <td><code class="key-code">users</code> (هسته)</td>
+                <td>ثبت‌نام، ورود، رمز عبور، OTP، کپچا و تایید دومرحله‌ای همیشه در هسته باقی می‌ماند؛ پلاگین نباید سیستم احراز هویت مستقل بسازد</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">پروفایل تکمیلی عضو</code></td>
+                <td><code class="key-code">&lt;prefix&gt;_member_profiles</code> (<code class="key-code">workspace_id</code>, <code class="key-code">user_id</code>)</td>
+                <td>برای داده‌های تخصصی شغلی (سمت، کد داخلی، درصد سهم، امضا و تنظیمات فردی) فقط جدول پروفایل با پیشوند پلاگین و ستون‌های <span class="mono">unsignedBigInteger()-&gt;index()</span> (بدون کلید خارجی بین‌دیتابیسی به <span class="mono">users</span>) ساخته شود</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">عضویت تیم و نقش‌ها</code></td>
+                <td><code class="key-code">core_memberships</code> · <code class="key-code">core_roles</code></td>
+                <td>دعوت و مدیریت اعضای تیم هر مشتری از بخش «کاربران تیم» و «نقش‌ها و دسترسی‌ها» در هسته انجام می‌شود تا اعضای هر فضای کاری کاملاً ایزوله بمانند</td>
+              </tr>
+              <tr>
+                <td><code class="key-code key-accent">مجوزهای اختصاصی پلاگین</code></td>
+                <td><code class="key-code">&lt;key&gt;.view</code> · <code class="key-code">&lt;key&gt;.create</code> · <code class="key-code">&lt;key&gt;.edit</code> · <code class="key-code">&lt;key&gt;.delete</code> · <code class="key-code">&lt;key&gt;.admin</code></td>
+                <td>معرفی کامل در <span class="mono">manifest()['permissions']</span>؛ کنترل نمایش صفحات از طریق نقش‌های <span class="mono">/admin/menus</span> و کنترل عملیات داخلی در کنترلرها و کلاس‌های <span class="mono">Policies/</span> خود پلاگین</td>
+              </tr>
+              <tr>
+                <td><code class="key-code key-accent">تفکیک سه‌گانه نقش‌ها</code></td>
+                <td>۱) مالک پلتفرم · ۲) مدیر/خریدار فضای کاری · ۳) نقش‌های پویای کارکنان (<code class="key-code">&lt;role_a&gt;</code>, <code class="key-code">&lt;role_b&gt;</code>)</td>
+                <td>خریدار اشتراک باید بتواند بدون کدنویسی جدید، نقش‌های اختصاصی تیم خود را در سطح <span class="mono">workspace_id</span> بسازد؛ هر نقش <strong>کاملاً ایزوله</strong> است (نقش فضای کاری A هرگز در فضای کاری B دیده یا استفاده نمی‌شود) و ۶ ویژگی دارد: عنوان، مشاهده صفحات، ثبت/ویرایش/حذف، گزارش/خروجی، صفحه شروع (<span class="mono">RoleStartPageService</span>) و دسترسی به پلاگین‌های فعال</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">نقش‌های عمومی بیرون تیم</code></td>
+                <td><code class="key-code">publicActorRoles()</code></td>
+                <td>تعریف نقش‌های کاربران عادی سایت در متد <span class="mono">publicActorRoles(): array</span> و اتصال آن‌ها به پورتال مشتریان عمومی هسته</td>
+              </tr>
+              <tr>
+                <td><code class="key-code key-accent">قفل دومرحله‌ای مستقل</code></td>
+                <td>۱) احراز هویت + عضویت + مجوز نقش · ۲) <code class="key-code">SubscriptionAccessService</code> + سهمیه اتمیک</td>
+                <td>بررسی احراز هویت، عضویت فضای کاری و <span class="mono">sazeh.can:&lt;key&gt;.*</span> همیشه <strong>مستقل از وضعیت اشتراک</strong> اجرا می‌شود. در عملیات تغییر و خروجی (<span class="mono">POST/PUT/PATCH/DELETE/CSV/XLSX</span>) علاوه بر آن، اعتبار اشتراک و <span class="mono">runWithAtomicQuota()</span> نیز الزامی است</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Group 7 -->
+      <div class="ref-group panel" data-group="g7">
+        <div class="panel-header">
+          <h3 class="panel-title">دسته ۷ · پشتیبان‌گیری و بازیابی خودکار پلاگین (<span class="mono">/admin/backups</span> · <span class="mono">sazeh:backup</span>)</h3>
+          <span class="panel-sub">پشتیبانی خودکار <span class="mono">BackupService</span> از دیتابیس مشترک و دیتابیس‌های اختصاصی <span class="mono">plugin_&lt;key&gt;</span></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">دسته ۷ · پشتیبان‌گیری و بازیابی خودکار پلاگین</caption>
+            <thead>
+              <tr>
+                <th scope="col">سناریوی بکاپ</th>
+                <th scope="col">مسیر داخل آرشیو ZIP / JSON</th>
+                <th scope="col">الزام طراحی پلاگین برای هماهنگی کامل</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="key-code key-accent">بکاپ کامل سایت</code> (<span class="mono">/admin/backups</span> و <span class="mono">php artisan sazeh:backup</span>)</td>
+                <td><code class="key-code">database.sql</code> (هسته) + <code class="key-code">plugin-databases/&lt;key&gt;/database.sql</code> و <code class="key-code">data.json</code> (و در SQLite: <code class="key-code">&lt;key&gt;.sqlite</code>)</td>
+                <td>هسته تمام دیتابیس‌های اختصاصی ثبت‌شده در <span class="mono">PluginDatabaseManager</span> را خودکار (بدون نیاز به <span class="mono">mysqldump</span>) همراه دیتابیس هسته در یک آرشیو واحد ذخیره می‌کند (فهرست جداول را در <span class="mono">manifest()['tables']</span> دقیق بنویسید؛ گزینه <span class="mono">--no-plugin-dbs</span> برای استثنا کردن در CLI موجود است)</td>
+              </tr>
+              <tr>
+                <td><code class="key-code key-accent">بکاپ اختصاصی هر مشتری</code></td>
+                <td><code class="key-code">plugin-databases/&lt;key&gt;/customer-data.json</code> · <code class="key-code">.sql</code> · <code class="key-code">csv/&lt;table&gt;.csv</code></td>
+                <td>داشتن ستون <code class="key-code">workspace_id</code> در تمام جداول <span class="mono">&lt;prefix&gt;_*</span> باعث می‌شود <span class="mono">BackupService::createCustomerBackup()</span> رکوردهای هر مشتری را به‌صورت کاملاً ایزوله از دیتابیس اختصاصی نیز استخراج کند</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">فایل‌ها و تصاویر آپلودی</code></td>
+                <td><code class="key-code">files/storage_public/</code> · <code class="key-code">files/workspace-&lt;id&gt;/</code></td>
+                <td>تمام آپلودهای پلاگین باید از طریق <span class="mono">MediaService</span> هسته ذخیره شوند تا هم سهمیه فضا اعمال شود و هم خودکار وارد بکاپ فایل‌ها شوند</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">بازیابی هماهنگ (Restore)</code></td>
+                <td><code class="key-code">BackupService::restoreFromFile()</code> · <code class="key-code">restorePluginDatabase()</code></td>
+                <td>پیش از بازیابی، بکاپ ایمنی خودکار (<span class="mono">pre-restore-*.zip</span> شامل دیتابیس‌های اختصاصی) گرفته می‌شود و پس از بازیابی هسته، دیتابیس هر پلاگین متصل به‌صورت خودکار بازیابی می‌شود تا شناسه‌های <span class="mono">workspace_id</span> و <span class="mono">user_id</span> هم‌تراز بمانند</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">حفظ داده هنگام غیرفعال‌سازی</code></td>
+                <td>بدون <span class="mono">DROP TABLE</span> در غیرفعال‌سازی</td>
+                <td>غیرفعال کردن پلاگین در <span class="mono">/admin/plugins</span> یا تغییر اتصال در <span class="mono">/admin/databases</span> هرگز نباید جداول <span class="mono">&lt;prefix&gt;_*</span> یا داده‌ها را حذف کند</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Rules -->
+      <div class="ref-group panel" data-group="rules">
+        <div class="panel-header">
+          <h3 class="panel-title">هشت قانون الزامی استاندارد ۲.۰ برای جلوگیری از خطا</h3>
+          <span class="panel-sub">محدودیت‌های فنی مشترک هسته Sazeh SaaS (SaaS + نصب مستقل)</span>
+        </div>
+        <div class="rules-grid">
+          <div class="rule-cell">
+            <span class="rule-num">۱</span>
+            <div>
+              <h4>قاعده <span class="mono">dependencies()</span> و <span class="mono">billableFeatures()</span></h4>
+              <p>وابستگی به ماژول‌های داخلی هسته ممنوع است، اما وابستگی واقعی به کلید سایر پلاگین‌های دامنه مجاز است. همچنین <span class="mono">billableFeatures()</span> فقط در صورت نیاز کسب‌وکار تعریف می‌شود و خالی بودن (<span class="mono">[]</span>) خطا نیست.</p>
+            </div>
+          </div>
+          <div class="rule-cell">
+            <span class="rule-num">۲</span>
+            <div>
+              <h4>ممنوعیت اتصال به <span class="mono">GatewayManager</span></h4>
+              <p>برای جلوگیری از حلقه وابستگی و خطای <span class="mono">HTTP 500</span> در <span class="mono">/admin/panels</span>، هر اتصال پرداختی فقط باید تنبل به <span class="mono">UnifiedCheckoutService</span> باشد.</p>
+            </div>
+          </div>
+          <div class="rule-cell">
+            <span class="rule-num">۳</span>
+            <div>
+              <h4>ممنوعیت <span class="mono">ENUM</span> در مایگریشن‌ها</h4>
+              <p>تمام ستون‌های وضعیت با نوع <span class="mono">string</span> تعریف شوند تا هم در MySQL/MariaDB و هم در <span class="mono">SQLite :memory:</span> بدون خطا اجرا شوند.</p>
+            </div>
+          </div>
+          <div class="rule-cell">
+            <span class="rule-num">۴</span>
+            <div>
+              <h4>پیشوند یکتا و یکتایی در سطح فضای کاری</h4>
+              <p>نام جداول با <span class="mono">&lt;prefix&gt;_*</span> بدون تداخل با جداول هسته ساخته شود و فیلدهای کد/اسلاگ با <span class="mono">UNIQUE(workspace_id, code)</span> تعریف شوند.</p>
+            </div>
+          </div>
+          <div class="rule-cell">
+            <span class="rule-num">۵</span>
+            <div>
+              <h4>جداسازی کامل فایل <span class="mono">SKILL.md</span></h4>
+              <p>اسکیل هر پلاگین فقط در <span class="mono">.agent/skills/sazeh-plugin-&lt;slug&gt;/SKILL.md</span> قرار گیرد و فایل اسکیل هسته (<span class="mono">sazeh-pilot-core</span>) هرگز بازنویسی نشود.</p>
+            </div>
+          </div>
+          <div class="rule-cell">
+            <span class="rule-num">۶</span>
+            <div>
+              <h4>استفاده از دیالوگ استاندارد هسته</h4>
+              <p>برای تایید عملیات و هشدارها فقط از <span class="mono">data-confirm="..."</span> استفاده شود و از <span class="mono">alert</span>، <span class="mono">confirm</span> و <span class="mono">prompt</span> مرورگر استفاده نشود.</p>
+            </div>
+          </div>
+          <div class="rule-cell">
+            <span class="rule-num">۷</span>
+            <div>
+              <h4>اتصال صریح در مایگریشن (ایمنی Octane)</h4>
+              <p>در مایگریشن‌ها از <span class="mono">Schema::connection($this-&gt;getConnection())</span> یا <span class="mono">&lt;Name&gt;Db::schema()</span> استفاده کنید تا نیازی به تغییر سراسری <span class="mono">database.default</span> نباشد (<span class="mono">sazeh:verify</span> روی <span class="mono">Schema::</span> ساده هشدار می‌دهد).</p>
+            </div>
+          </div>
+          <div class="rule-cell">
+            <span class="rule-num">۸</span>
+            <div>
+              <h4>تفکیک غیرفعال‌سازی از حذف داده‌ها</h4>
+              <p>غیرفعال‌سازی پلاگین در <span class="mono">/admin/plugins</span> هرگز هیچ جدول یا رکوردی را حذف نمی‌کند. حذف کامل عملیاتی جداگانه با بکاپ ایمنی و تأیید صریح مالک (<span class="mono">sazeh:plugins:reset</span>) است.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="empty-notice" id="refEmptyNotice">
+        موردی مطابق عبارت جستجو پیدا نشد. عبارت دیگری وارد کنید یا فیلتر را روی «همه دسته‌ها» قرار دهید.
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-white" id="architecture">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">بخش دوم · نقشه تصویری ارتباط</div>
+          <h2>معماری اتصال هسته SaaS به هر پلاگین دامنه</h2>
+          <p class="section-desc">
+            هسته خدمات عمومی، مالی و احراز هویت را ارائه می‌دهد؛ پلاگین از طریق پل قراردادی و کلید <span class="mono">&lt;key&gt;</span> متصل می‌شود.
+          </p>
+        </div>
+      </div>
+
+      <div class="diagram-frame">
+        <svg viewBox="0 0 1040 440" role="img" aria-label="دیاگرام عمومی ارتباط هسته SaaS سازه با هر پلاگین دامنه">
+          <title>دیاگرام معماری ارتباط هسته سازه و پلاگین</title>
+          <desc>نمایش ارتباط لایه هسته پلتفرم، رجیستری واحد صفحات و منوها، سرویس اشتراک و دیتابیس اختصاصی یا مشترک پلاگین دامنه.</desc>
+          <defs>
+            <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0 1L10 5L0 9z" fill="#0369a1" />
+            </marker>
+            <marker id="arrowSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M0 1L10 5L0 9z" fill="#475569" />
+            </marker>
+          </defs>
+          <rect x="0" y="0" width="1040" height="440" fill="#ffffff" />
+          <g>
+            <rect x="700" y="20" width="316" height="400" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+            <rect x="700" y="20" width="316" height="54" rx="12" fill="#0f172a" />
+            <rect x="700" y="60" width="316" height="14" fill="#0f172a" />
+            <text x="858" y="44" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">هسته مرکزی Sazeh SaaS</text>
+            <text x="858" y="63" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="IBM Plex Mono, monospace">app/Modules/*</text>
+            <rect x="720" y="92" width="276" height="50" rx="7" fill="#ffffff" stroke="#e2e8f0" />
+            <text x="982" y="113" text-anchor="end" fill="#0f172a" font-size="11.8" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">۱. رجیستری و تنظیمات پلاگین‌ها</text>
+            <text x="982" y="131" text-anchor="end" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">core_plugin_manifests · plugin_&lt;key&gt;</text>
+            <rect x="720" y="152" width="276" height="50" rx="7" fill="#ffffff" stroke="#e2e8f0" />
+            <text x="982" y="173" text-anchor="end" fill="#0f172a" font-size="11.8" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">۲. کاربران، نقش‌ها و فضاهای کاری</text>
+            <text x="982" y="191" text-anchor="end" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">users · core_roles · core_workspaces</text>
+            <rect x="720" y="212" width="276" height="54" rx="7" fill="#f0f9ff" stroke="#7dd3fc" stroke-width="1.4" />
+            <text x="982" y="234" text-anchor="end" fill="#0369a1" font-size="11.8" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">۳. پنل‌ها، سهمیه‌ها و ماژول‌ها</text>
+            <text x="982" y="252" text-anchor="end" fill="#0369a1" font-size="10.5" font-family="IBM Plex Mono, monospace">core_plan_features · ps_plans.modules</text>
+            <rect x="720" y="276" width="276" height="50" rx="7" fill="#ffffff" stroke="#e2e8f0" />
+            <text x="982" y="297" text-anchor="end" fill="#0f172a" font-size="11.8" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">۴. پرداخت، سفارش و اشتراک</text>
+            <text x="982" y="315" text-anchor="end" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">panel_orders · core_subscriptions</text>
+            <rect x="720" y="336" width="276" height="66" rx="7" fill="#ffffff" stroke="#e2e8f0" />
+            <text x="982" y="357" text-anchor="end" fill="#0f172a" font-size="11.2" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">۵ تا ۷. منو، کاربر/نقش و بکاپ خودکار</text>
+            <text x="982" y="375" text-anchor="end" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">core_menu_items · core_permissions · MediaService</text>
+            <text x="982" y="391" text-anchor="end" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">BackupService · SmsManager · AuditLogger</text>
+          </g>
+          <g>
+            <rect x="386" y="42" width="268" height="356" rx="12" fill="#f0f9ff" stroke="#0369a1" stroke-width="1.5" stroke-dasharray="6 4" />
+            <text x="520" y="71" text-anchor="middle" fill="#0369a1" font-size="13" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">کلیدها و فیلدهای پل ارتباطی</text>
+            <text x="520" y="89" text-anchor="middle" fill="#0369a1" font-size="10.5" font-family="IBM Plex Mono, monospace">ManifestAwarePluginContract</text>
+            <rect x="406" y="106" width="228" height="44" rx="7" fill="#ffffff" stroke="#bae6fd" />
+            <text x="520" y="125" text-anchor="middle" fill="#0f172a" font-size="10.5" font-weight="700" font-family="IBM Plex Mono, monospace">plugin_key = &lt;key&gt;</text>
+            <text x="520" y="141" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">is_active · dependencies: []</text>
+            <rect x="406" y="160" width="228" height="44" rx="7" fill="#ffffff" stroke="#bae6fd" />
+            <text x="520" y="179" text-anchor="middle" fill="#0f172a" font-size="10.5" font-weight="700" font-family="IBM Plex Mono, monospace">workspace_id</text>
+            <text x="520" y="195" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">CurrentContext · BelongsToWorkspace</text>
+            <rect x="406" y="214" width="228" height="52" rx="7" fill="#0369a1" />
+            <text x="520" y="236" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700" font-family="IBM Plex Mono, monospace">plugin.&lt;key&gt;</text>
+            <text x="520" y="254" text-anchor="middle" fill="#e0f2fe" font-size="10.5" font-family="IBM Plex Mono, monospace">&lt;key&gt;_max_* · &lt;key&gt;_*</text>
+            <rect x="406" y="276" width="228" height="48" rx="7" fill="#ffffff" stroke="#bae6fd" />
+            <text x="520" y="296" text-anchor="middle" fill="#0f172a" font-size="10.5" font-weight="700" font-family="IBM Plex Mono, monospace">status · ends_at</text>
+            <text x="520" y="313" text-anchor="middle" fill="#15803d" font-size="10.5" font-weight="600" font-family="IBM Plex Mono, monospace">core_workspace_features</text>
+            <rect x="406" y="334" width="228" height="46" rx="7" fill="#ffffff" stroke="#bae6fd" />
+            <text x="520" y="354" text-anchor="middle" fill="#0f172a" font-size="10.5" font-weight="700" font-family="IBM Plex Mono, monospace">route · permission · sort</text>
+            <text x="520" y="370" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">payableTypes() = []</text>
+          </g>
+          <g>
+            <rect x="24" y="20" width="316" height="400" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+            <rect x="24" y="20" width="316" height="54" rx="12" fill="#15803d" />
+            <rect x="24" y="60" width="316" height="14" fill="#15803d" />
+            <text x="182" y="44" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">هر پلاگین دامنه مستقل</text>
+            <text x="182" y="63" text-anchor="middle" fill="#dcfce7" font-size="10.5" font-family="IBM Plex Mono, monospace">app/Plugins/&lt;Name&gt;/</text>
+            <rect x="44" y="92" width="276" height="50" rx="7" fill="#ffffff" stroke="#bbf7d0" />
+            <text x="306" y="113" text-anchor="end" fill="#0f172a" font-size="11.8" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">کلاس پلاگین و سرویس‌پروایدر</text>
+            <text x="306" y="131" text-anchor="end" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">&lt;Name&gt;Plugin · &lt;Name&gt;ServiceProvider</text>
+            <rect x="44" y="152" width="276" height="50" rx="7" fill="#ffffff" stroke="#e2e8f0" />
+            <text x="306" y="173" text-anchor="end" fill="#0f172a" font-size="11.8" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">جداول ایزوله دیتابیس</text>
+            <text x="306" y="191" text-anchor="end" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">&lt;prefix&gt;_* · UNIQUE(workspace_id, code)</text>
+            <rect x="44" y="212" width="276" height="54" rx="7" fill="#fffbeb" stroke="#fde68a" stroke-width="1.3" />
+            <text x="306" y="234" text-anchor="end" fill="#92400e" font-size="11.8" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">نگهبان پلن و سهمیه</text>
+            <text x="306" y="252" text-anchor="end" fill="#b45309" font-size="10.5" font-family="IBM Plex Mono, monospace">subscriptionAccess() + QuotaGuard</text>
+            <rect x="44" y="276" width="276" height="50" rx="7" fill="#ffffff" stroke="#e2e8f0" />
+            <text x="306" y="297" text-anchor="end" fill="#0f172a" font-size="11.8" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">مسیرها و نماهای عمومی/پنل</text>
+            <text x="306" y="315" text-anchor="end" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">/p/&lt;slug&gt; · GET فقط‌خواندنی بدون پلن</text>
+            <rect x="44" y="336" width="276" height="66" rx="7" fill="#f0fdf4" stroke="#86efac" />
+            <text x="306" y="357" text-anchor="end" fill="#166534" font-size="11.5" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">تست مستقل و فایل اسکیل مجزا</text>
+            <text x="306" y="375" text-anchor="end" fill="#15803d" font-size="10.5" font-family="IBM Plex Mono, monospace">tests/Feature/&lt;Name&gt;PluginTest.php</text>
+            <text x="306" y="391" text-anchor="end" fill="#15803d" font-size="10.5" font-family="IBM Plex Mono, monospace">.agent/skills/sazeh-plugin-&lt;slug&gt;/SKILL.md</text>
+          </g>
+          <line x1="700" y1="128" x2="656" y2="128" stroke="#475569" stroke-width="1.7" marker-end="url(#arrowSlate)" />
+          <line x1="700" y1="182" x2="656" y2="182" stroke="#475569" stroke-width="1.7" marker-end="url(#arrowSlate)" />
+          <line x1="700" y1="240" x2="656" y2="240" stroke="#0369a1" stroke-width="2.1" marker-end="url(#arrowBlue)" />
+          <line x1="700" y1="300" x2="656" y2="300" stroke="#0369a1" stroke-width="1.8" marker-end="url(#arrowBlue)" />
+          <line x1="700" y1="358" x2="656" y2="358" stroke="#475569" stroke-width="1.7" marker-end="url(#arrowSlate)" />
+          <line x1="340" y1="128" x2="384" y2="128" stroke="#475569" stroke-width="1.7" marker-end="url(#arrowSlate)" />
+          <line x1="386" y1="182" x2="342" y2="182" stroke="#475569" stroke-width="1.7" marker-end="url(#arrowSlate)" />
+          <line x1="386" y1="240" x2="342" y2="240" stroke="#0369a1" stroke-width="2.1" marker-end="url(#arrowBlue)" />
+          <line x1="386" y1="300" x2="342" y2="300" stroke="#0369a1" stroke-width="1.8" marker-end="url(#arrowBlue)" />
+          <line x1="340" y1="358" x2="384" y2="358" stroke="#475569" stroke-width="1.7" marker-end="url(#arrowSlate)" />
+        </svg>
+        <div class="diagram-caption">
+          <div class="legend-inline">
+            <span class="legend-item"><span class="legend-swatch" style="background:#0f172a;"></span> جداول و سرویس‌های هسته</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#0369a1;"></span> جریان پلن، اشتراک و سهمیه</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#15803d;"></span> لایه ایزوله پلاگین</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#fef3c7;border-color:#f59e0b;"></span> کنترل دسترسی و سقف مصرف</span>
+          </div>
+          <span>غیرفعال‌سازی پلاگین در <span class="mono">/admin/plugins</span> داده‌های جداول <span class="mono">&lt;prefix&gt;_*</span> را حفظ می‌کند.</span>
+        </div>
+      </div>
+
+      <div class="split-grid">
+        <div class="split-col">
+          <h3>امکانات آماده هسته (بازنویسی ممنوع)</h3>
+          <p class="col-sub">پلاگین مستقیماً از این زیرساخت‌ها استفاده می‌کند.</p>
+          <ul class="clean-list">
+            <li>
+              <div>
+                <strong>احراز هویت، کاربران، OTP، کپچا و 2FA مالک</strong>
+                <span class="mono">users</span> · <span class="mono">/owner-portal</span>
+              </div>
+              <span class="tag-text tag-ok">هسته</span>
+            </li>
+            <li>
+              <div>
+                <strong>نقش‌ها، عضویت تیم و چندمستاجری</strong>
+                <span class="mono">core_roles</span> · <span class="mono">core_memberships</span> · <span class="mono">core_workspaces</span>
+              </div>
+              <span class="tag-text tag-ok">هسته</span>
+            </li>
+            <li>
+              <div>
+                <strong>تعریف پلن، خرید، تمدید، تخفیف، کیف پول و معرف</strong>
+                <span class="mono">/admin/panels</span> · <span class="mono">/panel/panels</span> · <span class="mono">UnifiedCheckoutService</span>
+              </div>
+              <span class="tag-text tag-ok">هسته</span>
+            </li>
+            <li>
+              <div>
+                <strong>فایل و سهمیه فضا، پیامک، اعلان، سئو و لاگ</strong>
+                <span class="mono">MediaService</span> · <span class="mono">SmsManager</span> · <span class="mono">SitemapRegistry</span> · <span class="mono">AuditLogger</span>
+              </div>
+              <span class="tag-text tag-ok">هسته</span>
+            </li>
+          </ul>
+        </div>
+        <div class="split-col">
+          <h3>محدوده مسئولیت پلاگین</h3>
+          <p class="col-sub">فقط این بخش‌ها در <span class="mono">app/Plugins/&lt;Name&gt;/</span> ساخته می‌شود.</p>
+          <ul class="clean-list">
+            <li>
+              <div>
+                <strong>مانیفست، سرویس‌پروایدر، منوها و مجوزها</strong>
+                <span class="mono">&lt;Name&gt;Plugin</span> · <span class="mono">&lt;Name&gt;ServiceProvider</span>
+              </div>
+              <span class="tag-text tag-accent">پلاگین</span>
+            </li>
+            <li>
+              <div>
+                <strong>منطق اختصاصی دامنه، مدل‌ها، کنترلرها و نماها</strong>
+                صفحات پنل کاربری و صفحه عمومی <span class="mono">/p/&lt;slug&gt;</span>
+              </div>
+              <span class="tag-text tag-accent">پلاگین</span>
+            </li>
+            <li>
+              <div>
+                <strong>جداول اختصاصی و Seeder تکرارپذیر</strong>
+                <span class="mono">&lt;prefix&gt;_*</span> دارای <span class="mono">workspace_id</span>
+              </div>
+              <span class="tag-text tag-accent">پلاگین</span>
+            </li>
+            <li>
+              <div>
+                <strong>نگهبان پلن، تست خودکار و اسکیل جداگانه</strong>
+                <span class="mono">&lt;Name&gt;PluginTest</span> · <span class="mono">sazeh-plugin-&lt;slug&gt;/SKILL.md</span>
+              </div>
+              <span class="tag-text tag-accent">پلاگین</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3 (from 03-section-3-gating.html) -->
+  <section class="section" id="gating">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">بخش سوم · کنترل دسترسی مستقل، ماتریس انقضا و سهمیه اتمیک</div>
+          <h2>جریان بررسی دسترسی و ماتریس <span class="mono">SubscriptionAccessService</span></h2>
+          <p class="section-desc">
+            <strong>قاعده بحرانی امنیت:</strong> احراز هویت، عضویت در فضای کاری و مجوز نقش (<span class="mono">sazeh.can:&lt;key&gt;.*</span>) همیشه <strong>مستقل از وضعیت اشتراک</strong> بررسی می‌شوند.
+            «فقط‌خواندنی» هنگام انقضا به معنی باز بودن تمام اطلاعات خصوصی نیست؛ نمایش داده‌های حساس، دانلود اسناد و هرگونه خروجی Excel/CSV کنترل یا مسدود می‌شود.
+          </p>
+        </div>
+      </div>
+
+      <div class="diagram-frame">
+        <svg viewBox="0 0 1040 286" role="img" aria-label="دیاگرام جریان بررسی دسترسی و ماتریس انقضا">
+          <title>دیاگرام جریان بررسی دسترسی و ماتریس انقضای اشتراک</title>
+          <desc>نمایش مسیر درخواست‌های GET/HEAD و عملیات تغییر یا خروجی، اتصال بررسی can_read_sensitive به SubscriptionAccessService، سهمیه اتمیک و حالت محدود هنگام انقضا.</desc>
+          <defs>
+            <marker id="arrOk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0 1L10 5L0 9z" fill="#15803d" />
+            </marker>
+            <marker id="arrWarn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0 1L10 5L0 9z" fill="#b45309" />
+            </marker>
+            <marker id="arrDanger" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0 1L10 5L0 9z" fill="#b91c1c" />
+            </marker>
+            <marker id="arrDark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M0 1L10 5L0 9z" fill="#334155" />
+            </marker>
+          </defs>
+          <rect x="0" y="0" width="1040" height="286" fill="#ffffff" />
+          <rect x="828" y="98" width="188" height="88" rx="10" fill="#0f172a" />
+          <text x="922" y="128" text-anchor="middle" fill="#ffffff" font-size="12.5" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">درخواست کاربر مجاز</text>
+          <text x="922" y="149" text-anchor="middle" fill="#bae6fd" font-size="10.5" font-family="IBM Plex Mono, monospace">Auth + Workspace + Role</text>
+          <text x="922" y="167" text-anchor="middle" fill="#94a3b8" font-size="10.5" font-family="Vazirmatn, Tahoma, sans-serif">الزامی و مستقل از اشتراک</text>
+          <path d="M828 128 L784 128 L784 72 L744 72" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#arrDark)" />
+          <path d="M828 158 L784 158 L784 210 L744 210" fill="none" stroke="#334155" stroke-width="1.8" marker-end="url(#arrDark)" />
+          <rect x="524" y="34" width="218" height="76" rx="9" fill="#f0f9ff" stroke="#7dd3fc" stroke-width="1.5" />
+          <text x="633" y="60" text-anchor="middle" fill="#0369a1" font-size="12.2" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">مشاهده (GET / HEAD)</text>
+          <text x="633" y="79" text-anchor="middle" fill="#0369a1" font-size="10.5" font-weight="600" font-family="IBM Plex Mono, monospace">can_read_dashboard/sensitive</text>
+          <text x="633" y="96" text-anchor="middle" fill="#475569" font-size="10.5" font-family="Vazirmatn, Tahoma, sans-serif">فقط با مجوز نقش همان فضا</text>
+          <path d="M584 110 L584 143 L350 143 L350 170" fill="none" stroke="#0369a1" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#arrDark)" />
+          <rect x="394" y="131" width="150" height="22" rx="4" fill="#ffffff" stroke="#bae6fd" stroke-width="1" />
+          <text x="469" y="146" text-anchor="middle" fill="#0369a1" font-size="10.5" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">بررسی can_read_sensitive</text>
+          <line x1="524" y1="72" x2="460" y2="72" stroke="#b45309" stroke-width="1.8" marker-end="url(#arrWarn)" />
+          <text x="492" y="62" text-anchor="middle" fill="#b45309" font-size="10.5" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">منقضی</text>
+          <rect x="242" y="34" width="216" height="76" rx="9" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.5" />
+          <text x="350" y="59" text-anchor="middle" fill="#92400e" font-size="11.6" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">داشبورد محدود + نوار تمدید</text>
+          <text x="350" y="78" text-anchor="middle" fill="#b45309" font-size="10.5" font-family="Vazirmatn, Tahoma, sans-serif">داده حساس و دانلود طبق سیاست بسته</text>
+          <text x="350" y="96" text-anchor="middle" fill="#78350f" font-size="10.5" font-family="IBM Plex Mono, monospace">route('panels.subscribe.index')</text>
+          <rect x="524" y="172" width="218" height="76" rx="9" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+          <text x="633" y="198" text-anchor="middle" fill="#0f172a" font-size="12.2" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">تغییر / خروجی Excel و CSV</text>
+          <text x="633" y="217" text-anchor="middle" fill="#334155" font-size="10.5" font-weight="600" font-family="IBM Plex Mono, monospace">POST · PUT · PATCH · DELETE</text>
+          <text x="633" y="234" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">can_write / can_export</text>
+          <line x1="524" y1="210" x2="460" y2="210" stroke="#334155" stroke-width="1.8" marker-end="url(#arrDark)" />
+          <rect x="242" y="172" width="216" height="76" rx="9" fill="#ffffff" stroke="#0369a1" stroke-width="1.7" />
+          <text x="350" y="197" text-anchor="middle" fill="#0369a1" font-size="11.5" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">مرجع واحد + سهمیه اتمیک</text>
+          <text x="350" y="216" text-anchor="middle" fill="#334155" font-size="10.5" font-family="IBM Plex Mono, monospace">SubscriptionAccessService</text>
+          <text x="350" y="233" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">runWithAtomicQuota() + Lock</text>
+          <path d="M242 194 L208 194 L208 88 L188 88" fill="none" stroke="#b91c1c" stroke-width="1.8" marker-end="url(#arrDanger)" />
+          <line x1="242" y1="72" x2="188" y2="72" stroke="#b45309" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrWarn)" />
+          <text x="218" y="152" text-anchor="end" fill="#b91c1c" font-size="10.5" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">نامعتبر</text>
+          <rect x="24" y="34" width="162" height="88" rx="9" fill="#fef2f2" stroke="#fca5a5" stroke-width="1.5" />
+          <text x="105" y="63" text-anchor="middle" fill="#991b1b" font-size="12" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">مسدودسازی عملیات</text>
+          <text x="105" y="83" text-anchor="middle" fill="#b91c1c" font-size="10.5" font-family="Vazirmatn, Tahoma, sans-serif">HTTP 403 / هدایت تمدید</text>
+          <text x="105" y="102" text-anchor="middle" fill="#7f1d1d" font-size="10.5" font-weight="600" font-family="IBM Plex Mono, monospace">/panel/panels</text>
+          <line x1="242" y1="222" x2="188" y2="222" stroke="#15803d" stroke-width="2" marker-end="url(#arrOk)" />
+          <text x="216" y="238" text-anchor="middle" fill="#15803d" font-size="10.5" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">مجاز</text>
+          <rect x="24" y="172" width="162" height="76" rx="9" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5" />
+          <text x="105" y="200" text-anchor="middle" fill="#166534" font-size="12.2" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">اجرای اتمیک</text>
+          <text x="105" y="220" text-anchor="middle" fill="#15803d" font-size="10.5" font-family="Vazirmatn, Tahoma, sans-serif">داخل Transaction + سهمیه</text>
+          <text x="105" y="236" text-anchor="middle" fill="#14532d" font-size="10.5" font-family="IBM Plex Mono, monospace">active | standalone</text>
+        </svg>
+      </div>
+
+      <div class="panel" style="margin-top: 20px;">
+        <div class="panel-header">
+          <h3 class="panel-title">ماتریس تفکیک عملیات در اشتراک معتبر در برابر منقضی</h3>
+          <span class="panel-sub">احراز هویت، عضویت و مجوز نقش در هر دو ستون الزامی و مستقل هستند</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">ماتریس تفکیک عملیات در اشتراک معتبر در برابر منقضی</caption>
+            <thead>
+              <tr>
+                <th scope="col">نوع عملیات</th>
+                <th scope="col">کلید پرچم در <span class="mono">pluginAccess()</span></th>
+                <th scope="col">اشتراک معتبر / نصب مستقل</th>
+                <th scope="col">اشتراک منقضی / بدون پلن</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>مشاهده داشبورد</td>
+                <td><code class="key-code">can_read_dashboard</code></td>
+                <td><span class="tag-text tag-ok">مجاز (با مجوز نقش)</span></td>
+                <td><span class="tag-text tag-warn">محدود (نمایش خلاصه + نوار تمدید)</span></td>
+              </tr>
+              <tr>
+                <td>مشاهده اطلاعات خصوصی و حساس</td>
+                <td><code class="key-code">can_read_sensitive</code></td>
+                <td><span class="tag-text tag-ok">با مجوز نقش</span></td>
+                <td><span class="tag-text tag-danger">بسته (فقط طبق سیاست صریح دسترسی)</span></td>
+              </tr>
+              <tr>
+                <td>ثبت اطلاعات جدید (<span class="mono">POST</span>)</td>
+                <td><code class="key-code">can_write</code></td>
+                <td><span class="tag-text tag-ok">مجاز (با سهمیه اتمیک)</span></td>
+                <td><span class="tag-text tag-danger">ممنوع</span></td>
+              </tr>
+              <tr>
+                <td>ویرایش و حذف (<span class="mono">PUT/PATCH/DELETE</span>)</td>
+                <td><code class="key-code">can_write</code></td>
+                <td><span class="tag-text tag-ok">مجاز (با مجوز نقش)</span></td>
+                <td><span class="tag-text tag-danger">ممنوع</span></td>
+              </tr>
+              <tr>
+                <td>خروجی Excel و CSV</td>
+                <td><code class="key-code">can_export</code></td>
+                <td><span class="tag-text tag-ok">مجاز (با مجوز نقش)</span></td>
+                <td><span class="tag-text tag-danger">ممنوع</span></td>
+              </tr>
+              <tr>
+                <td>دانلود اسناد و پیوست‌ها</td>
+                <td><code class="key-code">can_download_docs</code></td>
+                <td><span class="tag-text tag-ok">با مجوز نقش</span></td>
+                <td><span class="tag-text tag-warn">پیش‌فرض بسته (طبق سیاست دسترسی)</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top: 20px;">
+        <div class="panel-header">
+          <h3 class="panel-title">ماتریس وضعیت‌های خروجی <span class="mono">SubscriptionAccessService::pluginAccess()</span></h3>
+          <span class="panel-sub">رفتار یکسان برای هر دو مدل SaaS چندمستاجری و نصب مستقل</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">ماتریس وضعیت‌های خروجی SubscriptionAccessService::pluginAccess()</caption>
+            <thead>
+              <tr>
+                <th scope="col">مقدار <span class="mono">status</span></th>
+                <th scope="col">شرط وقوع</th>
+                <th scope="col">داشبورد / داده حساس</th>
+                <th scope="col">تغییر / خروجی CSV و Excel</th>
+                <th scope="col">مسیر اقدام</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="key-code">active</code></td>
+                <td>اشتراک معتبر + وجود <span class="mono">plugin.&lt;key&gt;</span> + <span class="mono">is_active = 1</span></td>
+                <td><span class="tag-text tag-ok">باز کامل (با مجوز نقش)</span></td>
+                <td><span class="tag-text tag-ok">مجاز (با سهمیه اتمیک)</span></td>
+                <td>—</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">standalone</code></td>
+                <td>حالت بهره‌برداری <span class="mono">single_owner</span> یا <span class="mono">single_team</span> + پلاگین فعال</td>
+                <td><span class="tag-text tag-ok">باز کامل (با مجوز نقش)</span></td>
+                <td><span class="tag-text tag-ok">مجاز بدون نیاز به خرید پلن</span></td>
+                <td>—</td>
+              </tr>
+              <tr>
+                <td><code class="key-code">no_plan</code></td>
+                <td>نبود سفارش <span class="mono">paid</span> یا اشتراک فعال/آزمایشی</td>
+                <td><span class="tag-text tag-warn">داشبورد محدود · حساس بسته</span></td>
+                <td><span class="tag-text tag-danger">مسدود</span></td>
+                <td><span class="mono">/panel/panels</span></td>
+              </tr>
+              <tr>
+                <td><code class="key-code">expired</code></td>
+                <td>گذشتن تاریخ <span class="mono">ends_at</span> اشتراک</td>
+                <td><span class="tag-text tag-warn">داشبورد محدود · حساس بسته</span></td>
+                <td><span class="tag-text tag-danger">مسدود</span></td>
+                <td><span class="mono">/panel/panels</span></td>
+              </tr>
+              <tr>
+                <td><code class="key-code">not_in_plan</code></td>
+                <td>پلن فعال بدون کلید <span class="mono">plugin.&lt;key&gt;</span></td>
+                <td><span class="tag-text tag-warn">داشبورد محدود · حساس بسته</span></td>
+                <td><span class="tag-text tag-danger">مسدود</span></td>
+                <td><span class="mono">/panel/panels</span> · <span class="mono">/admin/panels</span></td>
+              </tr>
+              <tr>
+                <td><code class="key-code">plugin_inactive</code></td>
+                <td>مقدار <span class="mono">is_active = 0</span> در <span class="mono">core_plugin_manifests</span></td>
+                <td><span class="tag-text tag-danger">بسته (داده‌ها محفوظ)</span></td>
+                <td><span class="tag-text tag-danger">مسدود</span></td>
+                <td><span class="mono">/admin/plugins</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 4 -->
+  <section class="section section-white" id="prompt">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">بخش چهارم · قالب عمومی پرامپت</div>
+          <h2>پرامپت استاندارد بدون مثال برای تولید هر پلاگین</h2>
+          <p class="section-desc">
+            می‌توانید متن عمومی با نشانگرهای <span class="mono">&lt;...&gt;</span> را مستقیم کپی کنید، یا فیلدهای اختیاری زیر را با مشخصات پلاگین خود پر کنید تا جایگذاری خودکار انجام شود.
+          </p>
+        </div>
+        <button type="button" class="btn-secondary" id="resetPromptBtn">بازنشانی به قالب عمومی</button>
+      </div>
+
+      <div class="builder-grid">
+        <div class="builder-form">
+          <p class="form-note">تمام فیلدها اختیاری هستند؛ در صورت خالی بودن، نشانگرهای استاندارد حفظ می‌شوند.</p>
+
+          <div class="field">
+            <label for="fTitle">
+              <span>عنوان فارسی پلاگین</span>
+              <span class="hint mono">&lt;TITLE&gt;</span>
+            </label>
+            <input id="fTitle" type="text" value="" placeholder="<نام_فارسی_پلاگین>" />
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="fStudly">
+                <span>نام پوشه / کلاس</span>
+                <span class="hint mono">StudlyCase</span>
+              </label>
+              <input id="fStudly" class="mono" type="text" value="" placeholder="<Name>" />
+            </div>
+            <div class="field">
+              <label for="fKey">
+                <span>کلید یکتا</span>
+                <span class="hint mono">snake_case</span>
+              </label>
+              <input id="fKey" class="mono" type="text" value="" placeholder="<key>" />
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="fPrefix">
+                <span>پیشوند جداول</span>
+                <span class="hint mono">&lt;prefix&gt;_</span>
+              </label>
+              <input id="fPrefix" class="mono" type="text" value="" placeholder="<prefix>_" />
+            </div>
+            <div class="field">
+              <label for="fMinCore">
+                <span>حداقل نسخه هسته</span>
+                <span class="hint mono">semver</span>
+              </label>
+              <input id="fMinCore" class="mono" type="text" value="1.2.0" placeholder="1.2.0" />
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="fBilling">
+                <span>مدل پرداخت</span>
+                <span class="hint mono">payableTypes</span>
+              </label>
+              <select id="fBilling">
+                <option value="central_only" selected>فقط اشتراک مرکزی SaaS ([])</option>
+                <option value="central_plus_addon">اشتراک مرکزی + پرداخت موردی</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="fDbMode">
+                <span>حالت دیتابیس پلاگین</span>
+                <span class="hint mono">PluginDatabaseManager</span>
+              </label>
+              <select id="fDbMode">
+                <option value="hybrid_optional" selected>دوحالته (مشترک + اختصاصی plugin_&lt;key&gt;)</option>
+                <option value="platform_dedicated">اختصاصی داخل پلتفرم (/admin/databases)</option>
+                <option value="shared">فقط دیتابیس مشترک هسته (default)</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="promptValidationBox" class="validation-box" role="alert" aria-live="polite" hidden></div>
+
+          <div class="field">
+            <label for="fEntities">
+              <span>۱. موجودیت‌ها و بخش‌های اصلی (Spec)</span>
+              <span class="hint">اختیاری</span>
+            </label>
+            <textarea id="fEntities" placeholder="<فهرست_بخش‌ها، موجودیت‌ها و ارتباط آن‌ها>"></textarea>
+          </div>
+
+          <div class="field">
+            <label for="fSpecRoles">
+              <span>۲. نقش‌های کارمندان، دسترسی و صفحه شروع (Spec)</span>
+              <span class="hint mono">RoleStartPageService</span>
+            </label>
+            <textarea id="fSpecRoles" placeholder="<نقش_۱>: مشاهده/ثبت <موجودیت_۱> (صفحه شروع: <route_۱>)&#10;<نقش_۲>: مدیریت و تایید (صفحه شروع: <route_۲>)"></textarea>
+          </div>
+
+          <div class="field">
+            <label for="fSpecPages">
+              <span>۳. صفحات و زیرمنوهای داخلی و مدیریتی (Spec)</span>
+              <span class="hint">اختیاری</span>
+            </label>
+            <textarea id="fSpecPages" placeholder="فضای کاری (/panel): <صفحه_۱>، <صفحه_۲>&#10;مدیر کل پلتفرم (/admin): <صفحه_مدیریتی_۱>"></textarea>
+          </div>
+
+          <div class="field">
+            <label for="fQuotas">
+              <span>۴. محدودیت‌ها و کلید سهمیه پلن‌ها (Spec)</span>
+              <span class="hint mono">billableFeatures</span>
+            </label>
+            <textarea id="fQuotas" placeholder="<key>_max_<entity> , <key>_<capability>"></textarea>
+          </div>
+
+          <div class="field">
+            <label for="fSpecReports">
+              <span>۵. گزارش‌ها، خروجی‌ها و اعلان‌ها (Spec)</span>
+              <span class="hint">اختیاری</span>
+            </label>
+            <textarea id="fSpecReports" placeholder="خروجی CSV/PDF، پیامک/اعلان در رویداد <event>، داشبورد آماری <metric>"></textarea>
+          </div>
+
+          <div class="derived-summary" aria-label="کلیدهای ساخته‌شده">
+            <div class="derived-row">
+              <span>مسیر پلاگین</span>
+              <strong class="mono" id="dPath">app/Plugins/&lt;Name&gt;/</strong>
+            </div>
+            <div class="derived-row">
+              <span>اتصال دیتابیس</span>
+              <strong class="mono" id="dConnection">plugin_&lt;key&gt;</strong>
+            </div>
+            <div class="derived-row">
+              <span>کلید مجوز پلن</span>
+              <strong class="mono" id="dPlanKey">plugin.&lt;key&gt;</strong>
+            </div>
+            <div class="derived-row">
+              <span>گروه تنظیمات</span>
+              <strong class="mono" id="dSettings">plugin_&lt;key&gt;</strong>
+            </div>
+            <div class="derived-row">
+              <span>نام اسکیل مستقل</span>
+              <strong class="mono" id="dSkill">sazeh-plugin-&lt;slug&gt;</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="builder-output">
+          <div class="output-bar">
+            <div>
+              <div class="output-title">متن آماده پرامپت</div>
+              <div class="output-meta">شامل ۷ دسته فیلد ارتباطی، منوی اختصاصی، کاربر و نقش، بکاپ خودکار و خروجی ZIP</div>
+            </div>
+            <div class="output-actions">
+              <span class="copy-feedback" id="promptCopiedMsg" role="status" aria-live="polite">کپی شد</span>
+              <button type="button" class="btn-secondary" id="downloadSpecBtn">دانلود spec.md</button>
+              <button type="button" class="btn-secondary" id="downloadPromptBtn">دانلود TXT</button>
+              <button type="button" class="btn-primary" id="copyPromptBtn">کپی پرامپت</button>
+            </div>
+          </div>
+          <pre class="prompt-sheet" id="promptOutput">بر اساس «Sazeh Plugin Standard 2.0» روی پلتفرم Laravel 12 (پشتیبانی هم‌زمان از SaaS چندمستاجری و نصب مستقل + دیتابیس مشترک و اختصاصی)، یک پلاگین دامنه کامل و مستقل برای «&lt;نام_فارسی_پلاگین&gt;» بساز و خروجی را در یک فایل ZIP جداگانه تحویل بده.
+
+۰) پیش‌نیازهای تأییدشده هسته (Verified Core Capabilities — هرگز کلاس یا مسیر خارج از این فهرست فرض نکن):
+• پکیج‌های هسته مستقیماً در packages/sazeh-core/src/ (Sazeh\Core\) و app/Modules/platform-settings/src/ (Saas\PlatformConfig\) قرار دارند (پوشه vendor/sazeh و مسیر Sazeh\Core\Plugins\Contracts\ وجود ندارند).
+• کلاس‌ها و سرویس‌های واقعی و آماده در هسته: Sazeh\Core\Contracts\ManifestAwarePluginContract، Sazeh\Core\Contracts\DomainPluginContract، Sazeh\Core\Contracts\PayableContract، Sazeh\Core\Plugins\DomainPluginRegistry، Sazeh\Core\Plugins\PluginManifestService، Sazeh\Core\Plugins\PluginDatabaseManager، Sazeh\Core\Tenancy\SubscriptionAccessService (مرجع واحد اشتراک و سهمیه اتمیک)، Sazeh\Core\Auth\RoleStartPageService، Sazeh\Core\Modules\Module، Sazeh\Core\Modules\ModuleRegistry، Sazeh\Core\Tenancy\CurrentContext، Sazeh\Core\Tenancy\Concerns\BelongsToWorkspace، Sazeh\Core\Seo\SitemapRegistry، App\Modules\Media\Services\MediaService، App\Modules\Notifications\Services\SmsManager، App\Modules\Panels\Services\UnifiedCheckoutService.
+• دستورات آماده Artisan: sazeh:make-plugin، sazeh:verify --plugin=&lt;key&gt;، sazeh:backup، sazeh:plugins:reset.
+• نصب بسته ZIP فعلاً دستی توسط مالک روی سرور انجام می‌شود (آپلودر ZIP تحت وب در هسته فرض نشود).
+
+۱) معماری، شناسایی و قرارداد هسته (Plugin Core Contract):
+• مسیر پوشه: app/Plugins/&lt;Name&gt;/ با namespace دقیق App\Plugins\&lt;Name&gt; و کلاس‌های &lt;Name&gt;Plugin و &lt;Name&gt;ServiceProvider (کشف خودکار؛ بدون ویرایش bootstrap/providers.php یا فایل‌های هسته).
+• ثبت الزامی در رجیستری داخل &lt;Name&gt;ServiceProvider::boot(): if ($this-&gt;app-&gt;bound(DomainPluginRegistry::class)) { $this-&gt;app-&gt;make(DomainPluginRegistry::class)-&gt;register(&lt;Name&gt;Plugin::class); }
+• پیاده‌سازی کامل هر ۱۲ متد ManifestAwarePluginContract در &lt;Name&gt;Plugin: key(), supportedModes(), homeRoute(), settingsSchema(), publicActorRoles(), billableFeatures(), payableTypes(), domainEvents(), version(), minCoreVersion(), dependencies(), manifest().
+• شناسه‌ها: key() = "&lt;key&gt;" (منطبق با /admin/databases)، minCoreVersion() = "1.2.0"، supportedModes() = ['single_owner', 'single_team', 'saas_multi_tenant', 'marketplace']، homeRoute() = "&lt;key&gt;.home" روی /p/&lt;slug&gt;، settingsSchema() زیر گروه plugin_&lt;key&gt;.
+• قاعده dependencies(): نام ماژول‌های داخلی هسته هرگز ثبت نشود؛ فقط وابستگی واقعی به کلید پلاگین دامنه دیگر مجاز است (در نبود وابستگی []).
+
+۲) دیتابیس، چندمستاجری و مایگریشن ایمن (Tenant &amp; Database Manager):
+• جداسازی داده‌ها بر اساس core_workspaces از طریق CurrentContext و BelongsToWorkspace.
+• پشتیبانی دوحالته (مشترک + اختصاصی قابل انتخاب): به‌صورت پیش‌فرض روی دیتابیس مشترک هسته کار کند و هر زمان مالک از /admin/databases دیتابیس اختصاصی با کلید "&lt;key&gt;" ساخت یا متصل کرد، بدون ویرایش .env یا config/database.php و بدون تغییر کد، خودکار روی "plugin_&lt;key&gt;" جابه‌جا شود.
+• کلاس کمکی دیتابیس: app/Plugins/&lt;Name&gt;/Support/&lt;Name&gt;Db.php بساز و PluginDatabaseManager را رَپ کن (connectionName(), isDedicated(), connection(), table(), schema(), hasTable(), transaction()). در حالت تست ایزوله SQLite :memory: امن null برگرداند. نام اتصال "plugin_&lt;key&gt;" را هاردکد نکن.
+• مدل‌ها، کوئری‌ها و validation: همه مدل‌های Eloquent متد getConnectionName() را بازنویسی کنند (&lt;Name&gt;Db::connectionName() ?? parent::getConnectionName()). تمام DB::table / Schema / Seeder روی جداول &lt;prefix&gt;_* از طریق &lt;Name&gt;Db اجرا شوند. جداول هسته (users, core_*, panel_*, ps_*, platform_settings) همیشه روی اتصال پیش‌فرض باقی بمانند.
+• ممنوعیت کلید خارجی و JOIN بین‌دیتابیسی: ستون‌های workspace_id و user_id فقط با unsignedBigInteger()-&gt;index() ساخته شوند (هرگز constrained به جداول هسته یا SQL JOIN بین دو اتصال نزن).
+• مایگریشن ایمن با اتصال صریح (سازگار با Octane): تمام فایل‌های database/migrations/*.php باید از اتصال صریح ($schema = $this-&gt;getConnection() ? Schema::connection($this-&gt;getConnection()) : &lt;Name&gt;Db::schema()) استفاده کنند تا PluginDatabaseManager::runMigrations() بدون تغییر سراسری database.default اجرا شود. مایگریشن‌ها تکرارپذیر (idempotent با hasTable/hasColumn) و دارای down() ایمن باشند. در &lt;Name&gt;ServiceProvider::boot() اگر &lt;Name&gt;Db::isDedicated() برابر true بود loadMigrationsFrom() را صدا نزن.
+• همه جداول با پیشوند &lt;prefix&gt;_*، ستون workspace_id ایندکس‌شده، یکتایی UNIQUE(workspace_id, code) و بدون ENUM (فقط string برای سازگاری MySQL/MariaDB و SQLite :memory:).
+• فهرست کامل جداول &lt;prefix&gt;_* در manifest()['tables'] درج شود تا آمار /admin/databases و بکاپ دقیق باشد.
+
+۳) اشتراک، پلن و کنترل اتمیک سهمیه (Subscription &amp; Quota Manager):
+• کلید فعال‌سازی روی پلن و فضای کاری: plugin.&lt;key&gt; (در core_plan_features و core_workspace_features).
+• سهمیه‌ها و قابلیت‌ها در billableFeatures(): &lt;key&gt;_max_&lt;entity&gt; , &lt;key&gt;_&lt;capability&gt; (با متادیتای کامل type, label, default؛ برای سقف عددی مقدار 0 = نامحدود).
+• هیچ خرید پلن یا درگاه پرداخت مستقل نساز؛ payableTypes() مقدار [] برگرداند و فروش/تمدید صرفاً از پنل‌های مرکزی (/admin/panels و /panel/panels) انجام شود.
+• مرجع واحد تصمیم‌گیری: هرگز مستقیماً چند جدول panel_orders / ps_subscriptions / core_subscriptions را کوئری نزن؛ فقط از Sazeh\Core\Tenancy\SubscriptionAccessService::pluginAccess($workspaceId, '&lt;key&gt;') استفاده کن (پشتیبانی خودکار از هر دو حالت SaaS و standalone).
+• کنترل اتمیک سهمیه سمت سرور: هنگام ثبت رکوردهای دارای سقف (وب و API)، شمارش و درج را حتماً داخل SubscriptionAccessService::runWithAtomicQuota($workspaceId, $featureKey, $countCb, $createCb, &lt;Name&gt;Db::connectionName()) قرار بده و OverflowException را با پیام فارسی مناسب مدیریت کن تا دو درخواست هم‌زمان نتوانند از سقف عبور کنند.
+
+۴) منو و مرجع واحد صفحات (Menu &amp; Permission Manager):
+• قرارداد یکتا (بدون ثبت تکراری): manifest() فقط مرجع فراداده و معرفی پلاگین است؛ کلاس &lt;Name&gt;Module (extends Sazeh\Core\Modules\Module با routes(): null و views(): null) و متد pages() تنها مرجع رسمی ثبت صفحات و همگام‌سازی منوها در ModuleRegistry و /admin/menus باشد.
+• سطح اول (سایدبار اصلی پلتفرم): اتصال به core_menu_items با panel, key ("w.&lt;key&gt;" زیر گروه والد w.plugins.group و "p.&lt;key&gt;_admin" در پنل مالک), title, icon, type='page', route, permission, sort, module='&lt;key&gt;', is_active.
+• سطح دوم (منوی داخلی اختصاصی): در views/layouts/&lt;slug&gt;.blade.php (@extends('sazeh::layouts.dashboard')) نوار تب یا زیرمنوی راست‌چین داخلی با تشخیص مسیر فعال (routeIs) بساز.
+
+۵) کاربران، تفکیک سه‌گانه نقش‌ها و داشبورد شروع (Role &amp; Dashboard Manager):
+• جدول کاربر یا احراز هویت جدید نساز؛ کاربران، ورود، OTP، کپچا و 2FA در هسته (users) باقی می‌مانند. برای داده‌های تکمیلی اعضا فقط جدول &lt;prefix&gt;_member_profiles با workspace_id و user_id (unsignedBigInteger-&gt;index و UNIQUE(workspace_id, user_id)) بساز.
+• تفکیک سه‌گانه نقش‌ها: (۱) مالک پلتفرم، (۲) مدیر/خریدار فضای کاری، (۳) نقش‌های پویا و اختصاصی کارکنان داخل همان فضای کاری (قابل تعریف توسط خریدار در core_roles / core_memberships بدون کدنویسی جدید؛ کاملاً ایزوله در سطح workspace_id).
+• مجوزهای ریزدانه با الگوی &lt;key&gt;.view، &lt;key&gt;.create، &lt;key&gt;.edit، &lt;key&gt;.delete، &lt;key&gt;.export، &lt;key&gt;.admin تعریف کن و روی هر صفحه workspace کلید permission واقعی بگذار (هرگز permission =&gt; null نگذار).
+• تمام صفحات اصلی قابل انتخاب به‌عنوان صفحه شروع نقش باید GET بدون پارامتر اجباری و ثبت‌شده در &lt;Name&gt;Module::pages() باشند تا با Sazeh\Core\Auth\RoleStartPageService (/admin/plugins و POST /panel/role-start-pages) سازگار شوند.
+• نقش‌های کاربران عادی بیرون تیم (در صورت وجود) را در publicActorRoles() تعریف کن.
+
+۶) امنیت، ماتریس دسترسی هنگام انقضا و چرخه حیات (Security &amp; Lifecycle):
+• احراز هویت، عضویت فضای کاری و مجوز نقش (sazeh.can:&lt;key&gt;.*) همیشه مستقل از وضعیت اشتراک اجرا شوند.
+• سیاست دقیق اشتراک منقضی / بدون پلن: مشاهده داشبورد محدود (can_read_dashboard) همراه با نوار تمدید (route("panels.subscribe.index")) مجاز؛ اما ثبت/ویرایش/حذف (can_write)، خروجی Excel و CSV (can_export) مسدود، و مشاهده اطلاعات حساس (can_read_sensitive) و دانلود اسناد (can_download_docs) به‌صورت پیش‌فرض بسته (فقط طبق سیاست صریح دسترسی).
+• از MediaService، SmsManager، SitemapRegistry و data-confirm (ممنوعیت alert/confirm/prompt) استفاده کن.
+• چرخه حیات ایمن: غیرفعال‌سازی پلاگین یا تغییر اتصال دیتابیس هرگز هیچ داده‌ای را حذف نکند. بسته ZIP نباید هیچ فایل هسته را بازنویسی کند یا مسیرهای ناامن (.. / symlink) داشته باشد.
+
+۷) پشتیبان‌گیری، موجودیت‌ها، پایش سلامت و تست (Backup &amp; Verification):
+• سازگاری کامل با BackupService (/admin/backups، sazeh:backup و بازیابی تکی POST /admin/backups/restore-plugin): وجود workspace_id روی تمام جداول داده‌ای، ثبت کامل در manifest()['tables'] و عبور فایل‌های آپلودی از MediaService.
+• بخش‌ها و موجودیت‌های دامنه: &lt;فهرست_بخش‌ها، موجودیت‌ها و ارتباط آن‌ها&gt;.
+• نقش‌های کارکنان، دسترسی و صفحه شروع پیشنهادی:
+&lt;نقش_۱&gt;: مشاهده/ثبت &lt;موجودیت_۱&gt; (صفحه شروع: &lt;route_۱&gt;)
+&lt;نقش_۲&gt;: مدیریت و تایید (صفحه شروع: &lt;route_۲&gt;)
+• صفحات و زیرمنوهای موردنیاز:
+فضای کاری (/panel): &lt;صفحه_۱&gt;، &lt;صفحه_۲&gt;
+مدیر کل پلتفرم (/admin): &lt;صفحه_مدیریتی_۱&gt;
+• گزارش‌ها، خروجی‌ها و اعلان‌ها:
+خروجی CSV/PDF، پیامک/اعلان در رویداد &lt;event&gt;، داشبورد آماری &lt;metric&gt;
+• Seeder داده‌های پایه تکرارپذیر (idempotent) باشد.
+• اجرای موفق php artisan sazeh:verify --plugin=&lt;key&gt; بدون هیچ [FAIL] (و بدون هشدار permission =&gt; null، کلید خارجی بین‌دیتابیسی یا Schema:: ساده بدون اتصال صریح).
+• فایل تست مستقل: tests/Feature/&lt;Name&gt;PluginTest.php (سازگار با SQLite :memory:) شامل: (۱) مسیریابی پویا با PluginDatabaseManager روی فایل SQLite موقت و بازگشت امن بدون حذف داده، (۲) ایزوله‌سازی workspace A/B، (۳) کنترل اتمیک سهمیه (OverflowException پس از پر شدن سقف)، (۴) مسدود شدن ثبت و خروجی Excel/CSV در اشتراک منقضی و (۵) عملکرد در حالت نصب مستقل (single_owner).
+• فایل اسکیل مجزا: .agent/skills/sazeh-plugin-&lt;slug&gt;/SKILL.md (بدون دست‌کاری sazeh-pilot-core/SKILL.md).
+• خروجی نهایی: یک فایل ZIP جداگانه با نام sazeh-plugin-&lt;slug&gt;.zip.</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5 -->
+  <section class="section" id="install">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-kicker">بخش پنجم · نصب و فعال‌سازی</div>
+          <h2>چک‌لیست ۶ مرحله‌ای نصب هر پلاگین</h2>
+          <p class="section-desc">
+            مراحل یکسان برای نصب فایل ZIP جداگانه در ریشه پروژه (<span class="mono">D:\lara\la-saas</span>). اگر فیلدهای بخش پرامپت را پر کنید، دستورها خودکار به‌روز می‌شوند.
+          </p>
+        </div>
+      </div>
+
+      <div class="diagram-frame">
+        <svg viewBox="0 0 1040 116" role="img" aria-label="خط زمان ۶ گام نصب پلاگین">
+          <title>خط زمان ۶ گام نصب و فعال‌سازی پلاگین</title>
+          <desc>نمایش ترتیب ۶ مرحله استاندارد از آماده‌سازی بسته ZIP تا اتصال دیتابیس، اجرای migrate، فعال‌سازی در پلن و راستی‌آزمایی نهایی.</desc>
+          <rect x="0" y="0" width="1040" height="116" fill="#ffffff" />
+          <line x1="90" y1="42" x2="950" y2="42" stroke="#cbd5e1" stroke-width="2" />
+          <g>
+            <circle cx="950" cy="42" r="19" fill="#0f172a" />
+            <text x="950" y="47" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">۱</text>
+            <text x="950" y="81" text-anchor="middle" fill="#0f172a" font-size="11.8" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">نسخه پشتیبان</text>
+            <text x="950" y="99" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">sazeh:backup</text>
+          </g>
+          <g>
+            <circle cx="778" cy="42" r="19" fill="#0f172a" />
+            <text x="778" y="47" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">۲</text>
+            <text x="778" y="81" text-anchor="middle" fill="#0f172a" font-size="11.8" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">اکسترکت ZIP</text>
+            <text x="778" y="99" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">ریشه پروژه</text>
+          </g>
+          <g>
+            <circle cx="606" cy="42" r="19" fill="#0369a1" />
+            <text x="606" y="47" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">۳</text>
+            <text x="606" y="81" text-anchor="middle" fill="#0f172a" font-size="11.8" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">کش و دیتابیس</text>
+            <text x="606" y="99" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">migrate + seed</text>
+          </g>
+          <g>
+            <circle cx="434" cy="42" r="19" fill="#0369a1" />
+            <text x="434" y="47" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">۴</text>
+            <text x="434" y="81" text-anchor="middle" fill="#0f172a" font-size="11.8" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">تایید رجیستری</text>
+            <text x="434" y="99" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">/admin/plugins</text>
+          </g>
+          <g>
+            <circle cx="262" cy="42" r="19" fill="#15803d" />
+            <text x="262" y="47" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">۵</text>
+            <text x="262" y="81" text-anchor="middle" fill="#0f172a" font-size="11.8" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">اتصال به پلن</text>
+            <text x="262" y="99" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">/admin/panels</text>
+          </g>
+          <g>
+            <circle cx="90" cy="42" r="19" fill="#15803d" />
+            <text x="90" y="47" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="800" font-family="Vazirmatn, Tahoma, sans-serif">۶</text>
+            <text x="90" y="81" text-anchor="middle" fill="#0f172a" font-size="11.8" font-weight="700" font-family="Vazirmatn, Tahoma, sans-serif">تست دسترسی</text>
+            <text x="90" y="99" text-anchor="middle" fill="#64748b" font-size="10.5" font-family="IBM Plex Mono, monospace">artisan test</text>
+          </g>
+        </svg>
+      </div>
+
+      <div class="install-layout">
+        <div class="panel">
+          <div class="panel-header">
+            <h3 class="panel-title">چک‌لیست اجرایی نصب</h3>
+            <div class="progress-bar-wrap">
+              <div class="progress-track" aria-hidden="true">
+                <div class="progress-fill" id="progressFill"></div>
+              </div>
+              <span class="panel-sub num" id="progressText">۰ از ۶ انجام شد</span>
+              <button type="button" class="btn-secondary" id="resetChecklistBtn" style="height:30px;padding:0 10px;font-size:0.74rem;">پاک کردن</button>
+            </div>
+          </div>
+
+          <div id="checklistItems">
+            <div class="step-item" data-step="1">
+              <input class="step-check" type="checkbox" id="chk1" />
+              <div class="step-body">
+                <div class="step-head">
+                  <span class="step-index">گام ۱</span>
+                  <label class="step-title" for="chk1">تهیه نسخه پشتیبان</label>
+                </div>
+                <p class="step-desc">تهیه بکاپ از فایل‌ها و دیتابیس پیش از افزودن پلاگین.</p>
+                <div class="cmd-line">
+                  <span>php artisan sazeh:backup</span>
+                  <button type="button" class="cmd-copy" data-copy="php artisan sazeh:backup">کپی</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="step-item" data-step="2">
+              <input class="step-check" type="checkbox" id="chk2" />
+              <div class="step-body">
+                <div class="step-head">
+                  <span class="step-index">گام ۲</span>
+                  <label class="step-title" for="chk2">استخراج فایل ZIP جداگانه در ریشه پروژه</label>
+                </div>
+                <p class="step-desc">اکسترکت <span class="mono" id="stepZipName">sazeh-plugin-&lt;slug&gt;.zip</span> در مسیر <span class="mono">D:\lara\la-saas</span> بدون تغییر در <span class="mono">app/Modules/*</span>.</p>
+              </div>
+            </div>
+
+            <div class="step-item" data-step="3">
+              <input class="step-check" type="checkbox" id="chk3" />
+              <div class="step-body">
+                <div class="step-head">
+                  <span class="step-index">گام ۳</span>
+                  <label class="step-title" for="chk3">دیتابیس، پاک‌سازی کش، Migrate و Seeder پایه</label>
+                </div>
+                <p class="step-desc" id="stepDbNote">
+                  در <span class="mono">/admin/databases</span> (یا <span class="mono">/admin/plugins</span> ← «تنظیم دیتابیس») اتصال <span class="mono" id="stepConn">plugin_&lt;key&gt;</span> را بسازید یا وصل کنید (SQLite در <span class="mono">database/plugins/</span> یا MySQL/MariaDB؛ بدون ویرایش <span class="mono">.env</span> یا <span class="mono">config/database.php</span>). سپس کش را پاک کرده و برای ساخت جداول <span class="mono" id="stepPrefix">&lt;prefix&gt;_*</span> دکمه <strong>Migrate</strong> را در <span class="mono">/admin/databases</span> بزنید.
+                </p>
+                <div class="cmd-line">
+                  <span id="cmdMigrate">php artisan optimize:clear</span>
+                  <button type="button" class="cmd-copy" id="cmdMigrateBtn" data-copy="php artisan optimize:clear">کپی</button>
+                </div>
+                <div class="cmd-line">
+                  <span id="cmdSeed">php artisan sazeh:&lt;slug&gt;:seed</span>
+                  <button type="button" class="cmd-copy" id="cmdSeedBtn" data-copy="php artisan sazeh:<slug>:seed">کپی</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="step-item" data-step="4">
+              <input class="step-check" type="checkbox" id="chk4" />
+              <div class="step-body">
+                <div class="step-head">
+                  <span class="step-index">گام ۴</span>
+                  <label class="step-title" for="chk4">بررسی ثبت در <span class="mono">/admin/plugins</span></label>
+                </div>
+                <p class="step-desc">اطمینان از <span class="mono">is_active = 1</span>، سازگاری حالت بهره‌برداری، نبود وابستگی نامعتبر و <span class="mono">0</span> پرداخت مستقل (در حالت اشتراک مرکزی).</p>
+              </div>
+            </div>
+
+            <div class="step-item" data-step="5">
+              <input class="step-check" type="checkbox" id="chk5" />
+              <div class="step-body">
+                <div class="step-head">
+                  <span class="step-index">گام ۵</span>
+                  <label class="step-title" for="chk5">اتصال به پلن‌ها در <span class="mono">/admin/panels</span></label>
+                </div>
+                <p class="step-desc">فعال کردن تیک <span class="mono" id="stepPlanKey">plugin.&lt;key&gt;</span> روی پلن‌های دلخواه و ثبت مقادیر <span class="mono">billableFeatures</span> (<span class="mono">0 = نامحدود</span>).</p>
+              </div>
+            </div>
+
+            <div class="step-item" data-step="6">
+              <input class="step-check" type="checkbox" id="chk6" />
+              <div class="step-body">
+                <div class="step-head">
+                  <span class="step-index">گام ۶</span>
+                  <label class="step-title" for="chk6">تست قبل/بعد از خرید و اجرای تست خودکار</label>
+                </div>
+                <p class="step-desc">بررسی نمایش فقط‌خواندنی پیش از خرید، باز شدن عملیات پس از خرید در <span class="mono">/panel/panels</span> و اجرای تست خودکار.</p>
+                <div class="cmd-line">
+                  <span id="cmdTest">php artisan test --filter=&lt;Name&gt;PluginTest</span>
+                  <button type="button" class="cmd-copy" id="cmdTestBtn" data-copy="php artisan test --filter=<Name>PluginTest">کپی</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="panel">
+          <div class="panel-header">
+            <h3 class="panel-title">ساختار استاندارد فایل ZIP</h3>
+            <span class="panel-sub">فایل‌های داخل بسته جداگانه</span>
+          </div>
+          <div class="tree-box" id="zipTreePreview"></div>
+          <div class="status-note">
+            <div class="status-note-head">
+              <span>دستور ساخت اسکلت اولیه</span>
+              <span class="tag-text tag-accent">Artisan</span>
+            </div>
+            <div class="cmd-line" style="margin-top:0;">
+              <span id="cmdScaffold">php artisan sazeh:make-plugin &lt;Name&gt; --title="&lt;نام_فارسی_پلاگین&gt;"</span>
+              <button type="button" class="cmd-copy" id="cmdScaffoldBtn" data-copy='php artisan sazeh:make-plugin <Name> --title="<نام_فارسی_پلاگین>"'>کپی</button>
+            </div>
+            <div class="tree-note">
+              اسکیل پلاگین در پوشه مجزای <span class="mono">.agent/skills/sazeh-plugin-&lt;slug&gt;/SKILL.md</span> نگهداری می‌شود و هرگز فایل اسکیل هسته را تغییر نمی‌دهد.
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <div class="panel" style="margin-top: 24px;">
+        <div class="panel-header">
+          <h3 class="panel-title">پروتکل امنیتی نصب بسته ZIP و چرخه حیات پلاگین (استاندارد ۲.۰)</h3>
+          <span class="panel-sub">وضعیت فعلی هسته: نصب دستی توسط مالک روی سرور (بدون آپلودر وب)</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <caption class="sr-only">پروتکل امنیتی نصب بسته ZIP و چرخه حیات پلاگین</caption>
+            <thead>
+              <tr>
+                <th scope="col">بند</th>
+                <th scope="col">شرط امنیتی / عملیاتی</th>
+                <th scope="col">توضیح اجرایی</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="num">۱</span></td>
+                <td><code class="key-code">اعتبارسنجی ساختار ZIP</code></td>
+                <td>وجود پوشه <span class="mono">app/Plugins/&lt;Name&gt;/</span>، کلاس‌های <span class="mono">&lt;Name&gt;Plugin</span> و <span class="mono">&lt;Name&gt;ServiceProvider</span> و فایل <span class="mono">manifest</span> معتبر پیش از استخراج</td>
+              </tr>
+              <tr>
+                <td><span class="num">۲</span></td>
+                <td><code class="key-code">مقابله با Zip Slip و Symlink</code></td>
+                <td>مسدودسازی هر مسیر شامل <span class="mono">..</span>، مسیر مطلق یا لینک نمادین (<span class="mono">symlink</span>) که به خارج از پوشه مجاز پلاگین اشاره کند</td>
+              </tr>
+              <tr>
+                <td><span class="num">۳</span></td>
+                <td><code class="key-code">بررسی Hash / امضا</code></td>
+                <td>تطابق دقیق <span class="mono">SHA-256</span> و حجم فایل بسته پیش از اکسترکت یا ارتقا</td>
+              </tr>
+              <tr>
+                <td><span class="num">۴</span></td>
+                <td><code class="key-code">نسخه هسته و وابستگی‌ها</code></td>
+                <td>کنترل <span class="mono">minCoreVersion()</span> و حضور تمام کلیدهای <span class="mono">dependencies()</span> پیش از فعال‌سازی</td>
+              </tr>
+              <tr>
+                <td><span class="num">۵</span></td>
+                <td><code class="key-code">منع بازنویسی فایل‌های هسته</code></td>
+                <td>بسته پلاگین هرگز نباید فایلی در <span class="mono">packages/sazeh-core/</span>، <span class="mono">app/Modules/</span>، <span class="mono">bootstrap/</span> یا <span class="mono">.agent/skills/sazeh-pilot-core/</span> بازنویسی کند</td>
+              </tr>
+              <tr>
+                <td><span class="num">۶</span></td>
+                <td><code class="key-code">Rollback و بکاپ پیش‌نیاز</code></td>
+                <td>تهیه بکاپ ایمنی پیش از نصب/ارتقا و بازگشت خودکار در صورت شکست مایگریشن یا <span class="mono">sazeh:verify</span></td>
+              </tr>
+              <tr>
+                <td><span class="num">۷</span></td>
+                <td><code class="key-code">گزارش Audit و حفظ داده</code></td>
+                <td>ثبت رویداد نصب/ارتقا/غیرفعال‌سازی در Audit Log؛ <strong>غیرفعال‌سازی هرگز داده‌ها را حذف نمی‌کند</strong> و حذف کامل فقط با تأیید صریح مالک و دستور جداگانه <span class="mono">sazeh:plugins:reset</span> انجام می‌شود</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>مرجع عمومی استاندارد پلاگین‌های دامنه · پلتفرم SaaS سازه · بدون مثال و قابل چاپ</span>
+      <a href="#top">بازگشت به بالا ↑</a>
+    </div>
+  </footer>
+
+  <script>
+  (function () {
+    'use strict';
+
+    var fTitle = document.getElementById('fTitle');
+    var fStudly = document.getElementById('fStudly');
+    var fKey = document.getElementById('fKey');
+    var fPrefix = document.getElementById('fPrefix');
+    var fMinCore = document.getElementById('fMinCore');
+    var fBilling = document.getElementById('fBilling');
+    var fDbMode = document.getElementById('fDbMode');
+    var promptValidationBox = document.getElementById('promptValidationBox');
+    var fEntities = document.getElementById('fEntities');
+    var fSpecRoles = document.getElementById('fSpecRoles');
+    var fSpecPages = document.getElementById('fSpecPages');
+    var fQuotas = document.getElementById('fQuotas');
+    var fSpecReports = document.getElementById('fSpecReports');
+
+    var dPath = document.getElementById('dPath');
+    var dConnection = document.getElementById('dConnection');
+    var dPlanKey = document.getElementById('dPlanKey');
+    var dSettings = document.getElementById('dSettings');
+    var dSkill = document.getElementById('dSkill');
+    var promptOutput = document.getElementById('promptOutput');
+    var zipTreePreview = document.getElementById('zipTreePreview');
+
+    var stepZipName = document.getElementById('stepZipName');
+    var stepDbNote = document.getElementById('stepDbNote');
+    var stepPlanKey = document.getElementById('stepPlanKey');
+    var cmdMigrate = document.getElementById('cmdMigrate');
+    var cmdMigrateBtn = document.getElementById('cmdMigrateBtn');
+    var cmdSeed = document.getElementById('cmdSeed');
+    var cmdSeedBtn = document.getElementById('cmdSeedBtn');
+    var cmdTest = document.getElementById('cmdTest');
+    var cmdTestBtn = document.getElementById('cmdTestBtn');
+    var cmdScaffold = document.getElementById('cmdScaffold');
+    var cmdScaffoldBtn = document.getElementById('cmdScaffoldBtn');
+
+    function normalizeStudly(val) {
+      var raw = (val || '').trim();
+      if (!raw) return '<Name>';
+      var parts = raw.replace(/[^a-zA-Z0-9]+/g, ' ').split(/\s+/).filter(Boolean);
+      if (!parts.length) return '<Name>';
+      return parts.map(function (p) { return p.charAt(0).toUpperCase() + p.slice(1); }).join('');
+    }
+
+    function normalizeKey(val) {
+      var raw = (val || '').trim();
+      if (!raw) return '<key>';
+      var cleaned = raw.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+      return cleaned || '<key>';
+    }
+
+    function normalizePrefix(val) {
+      var raw = (val || '').trim();
+      if (!raw) return '<prefix>_';
+      var cleaned = raw.toLowerCase().replace(/[^a-z0-9_]+/g, '');
+      if (!cleaned) return '<prefix>_';
+      if (cleaned.charAt(cleaned.length - 1) !== '_') cleaned += '_';
+      return cleaned;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderTemplate() {
+      var title = (fTitle.value || '').trim() || '<نام_فارسی_پلاگین>';
+      var studly = normalizeStudly(fStudly.value);
+      var key = normalizeKey(fKey.value);
+      var slug = key === '<key>' ? '<slug>' : key.replace(/_/g, '-');
+      var prefix = normalizePrefix(fPrefix.value);
+      var entities = (fEntities.value || '').trim() || '<فهرست_بخش‌ها_و_موجودیت‌های_اصلی>';
+      var specRoles = (fSpecRoles.value || '').trim();
+      var specPages = (fSpecPages.value || '').trim();
+      var specReports = (fSpecReports.value || '').trim();
+      var quotas = (fQuotas.value || '').trim() || (key + '_max_<entity> (سهمیه عددی، 0 = نامحدود)، ' + key + '_<capability> (قابلیت بولین)');
+      var isCentralOnly = fBilling.value === 'central_only';
+      var dbMode = fDbMode.value;
+      var usesDynamicDb = dbMode !== 'shared';
+      var connLabel = dbMode === 'platform_dedicated'
+        ? ('plugin_' + key + ' (/admin/databases)')
+        : (dbMode === 'hybrid_optional'
+          ? ('default ↔ plugin_' + key + ' (پویا)')
+          : 'default (اتصال پیش‌فرض هسته)');
+
+      dPath.textContent = 'app/Plugins/' + studly + '/';
+      dConnection.textContent = connLabel;
+      dPlanKey.textContent = 'plugin.' + key;
+      dSettings.textContent = 'plugin_' + key;
+      dSkill.textContent = 'sazeh-plugin-' + slug;
+
+      var rawStudly = (fStudly.value || '').trim();
+      var rawKey = (fKey.value || '').trim();
+      var rawPrefix = (fPrefix.value || '').trim();
+      var rawMinCore = (fMinCore && fMinCore.value ? fMinCore.value : '1.2.0').trim() || '1.2.0';
+      var minCore = /^\d+\.\d+\.\d+$/.test(rawMinCore) ? rawMinCore : '1.2.0';
+
+      var warnings = [];
+      var phpReserved = ['class', 'function', 'module', 'plugin', 'core', 'default', 'admin', 'panel', 'auth', 'system', 'public', 'static', 'abstract', 'interface', 'trait', 'namespace'];
+      var corePrefixes = ['core_', 'ps_', 'panel_', 'platform_', 'users_', 'cache_', 'jobs_', 'sessions_', 'failed_', 'migrations_'];
+      if (rawStudly && !/^[A-Z][a-zA-Z0-9]{1,40}$/.test(rawStudly)) {
+        warnings.push('نام کلاس/پوشه بهتر است دقیقاً StudlyCase انگلیسی بدون فاصله و عدد در ابتدا باشد (مثل <Name>).');
+      }
+      if (rawStudly && phpReserved.indexOf(rawStudly.toLowerCase()) !== -1) {
+        warnings.push('نام کلاس انتخاب‌شده با کلیدواژه رزروشده PHP یا نام هسته تداخل دارد.');
+      }
+      if (rawKey && !/^[a-z][a-z0-9_]{1,63}$/.test(rawKey)) {
+        warnings.push('کلید یکتا باید با حرف کوچک انگلیسی شروع شود و فقط شامل a-z، 0-9 و _ (حداکثر ۶۴ کاراکتر) باشد.');
+      }
+      if (rawPrefix) {
+        var testPref = rawPrefix.toLowerCase();
+        if (testPref.charAt(testPref.length - 1) !== '_') testPref += '_';
+        if (!/^[a-z][a-z0-9_]{1,16}_$/.test(testPref)) {
+          warnings.push('پیشوند جداول بهتر است کوتاه (۲ تا ۱۶ کاراکتر انگلیسی کوچک) و منتهی به _ باشد.');
+        }
+        if (corePrefixes.indexOf(testPref) !== -1) {
+          warnings.push('پیشوند جدول «' + testPref + '» متعلق به جداول هسته است و نباید استفاده شود.');
+        }
+      }
+      if (rawMinCore && !/^\d+\.\d+\.\d+$/.test(rawMinCore)) {
+        warnings.push('حداقل نسخه هسته باید قالب SemVer سه‌بخشی (مانند 1.2.0) داشته باشد.');
+      }
+      if (promptValidationBox) {
+        promptValidationBox.textContent = '';
+        if (warnings.length) {
+          var titleEl = document.createElement('strong');
+          titleEl.textContent = 'بررسی اعتبار ورودی‌ها:';
+          var listEl = document.createElement('ul');
+          warnings.forEach(function (msg) {
+            var li = document.createElement('li');
+            li.textContent = msg;
+            listEl.appendChild(li);
+          });
+          promptValidationBox.appendChild(titleEl);
+          promptValidationBox.appendChild(listEl);
+          promptValidationBox.hidden = false;
+        } else {
+          promptValidationBox.hidden = true;
+        }
+      }
+
+      var billingLine = isCentralOnly
+        ? '• هیچ خرید پلن یا درگاه پرداخت مستقل نساز؛ payableTypes() مقدار [] برگرداند و فروش/تمدید صرفاً از پنل‌های مرکزی (/admin/panels و /panel/panels) انجام شود.'
+        : '• اشتراک و تمدید اصلی فقط از پنل‌های مرکزی (/panel/panels) باشد. برای پرداخت‌های موردی، درگاه جدید نساز و فقط از PayableContract با اتصال تنبل afterResolving(UnifiedCheckoutService::class) استفاده کن (اتصال به GatewayManager ممنوع).';
+
+      var dbModeIntro = dbMode === 'platform_dedicated'
+        ? '• دیتابیس اختصاصی از داخل پلتفرم: مالک دیتابیس این پلاگین را در /admin/databases با کلید دقیق "' + key + '" می‌سازد یا متصل می‌کند (MySQL/MariaDB یا SQLite محصور در database/plugins/' + key + '.sqlite). مشخصات با رمزنگاری Crypt (is_encrypted = 1) در platform_settings (group_name=\'plugin_databases\', setting_key=\'' + key + '\') ذخیره و در بوت توسط PluginDatabaseManager::registerAllConnections() با نام اتصال "plugin_' + key + '" ثبت می‌شود. فایل‌های .env و config/database.php هرگز ویرایش نشوند.\n'
+        : '• پشتیبانی دوحالته (مشترک + اختصاصی قابل انتخاب): به‌صورت پیش‌فرض روی دیتابیس مشترک هسته کار کند و هر زمان مالک از /admin/databases دیتابیس اختصاصی با کلید "' + key + '" ساخت یا متصل کرد، بدون ویرایش .env یا config/database.php و بدون تغییر کد، خودکار روی "plugin_' + key + '" جابه‌جا شود.\n';
+
+      var dbRulesBlock = usesDynamicDb
+        ? dbModeIntro +
+          '• کلاس کمکی دیتابیس: app/Plugins/' + studly + '/Support/' + studly + 'Db.php بساز و PluginDatabaseManager را رَپ کن (connectionName(), isDedicated(), connection(), table(), schema(), hasTable(), transaction()). در حالت تست ایزوله SQLite :memory: امن null برگرداند. نام اتصال "plugin_' + key + '" را هاردکد نکن.\n' +
+          '• مدل‌ها، کوئری‌ها و validation: همه مدل‌های Eloquent متد getConnectionName() را بازنویسی کنند (' + studly + 'Db::connectionName() ?? parent::getConnectionName()). تمام DB::table / Schema / Seeder روی جداول ' + prefix + '* از طریق ' + studly + 'Db اجرا شوند. جداول هسته (users, core_*, panel_*, ps_*, platform_settings) همیشه روی اتصال پیش‌فرض باقی بمانند.\n' +
+          '• ممنوعیت کلید خارجی و JOIN بین‌دیتابیسی: ستون‌های workspace_id و user_id فقط با unsignedBigInteger()->index() ساخته شوند (هرگز constrained به جداول هسته یا SQL JOIN بین دو اتصال نزن).\n' +
+          '• مایگریشن ایمن با اتصال صریح (سازگار با Octane): تمام فایل‌های database/migrations/*.php باید از اتصال صریح ($schema = $this->getConnection() ? Schema::connection($this->getConnection()) : ' + studly + 'Db::schema()) استفاده کنند تا PluginDatabaseManager::runMigrations() بدون تغییر سراسری database.default اجرا شود. مایگریشن‌ها تکرارپذیر (idempotent با hasTable/hasColumn) و دارای down() ایمن باشند. در ' + studly + 'ServiceProvider::boot() اگر ' + studly + 'Db::isDedicated() برابر true بود loadMigrationsFrom() را صدا نزن.'
+        : '• دیتابیس مشترک هسته: تمام جداول از اتصال پیش‌فرض هسته (default) با مایگریشن‌های تکرارپذیر (hasTable/hasColumn) و سازگار با SQLite :memory: استفاده کنند و نام تمام جداول ' + prefix + '* در manifest()[\'tables\'] اعلام شود.';
+
+      var quotasLine = (fQuotas.value || '').trim()
+        ? ('• سهمیه‌ها و قابلیت‌ها در billableFeatures(): ' + (fQuotas.value || '').trim() + ' (با متادیتای کامل type, label, default؛ برای سقف عددی مقدار 0 = نامحدود).')
+        : '• سهمیه‌های billableFeatures() اختیاری هستند: اگر پلاگین سهمیه/قابلیت قابل فروش دارد با الگوی ' + key + '_max_<entity> و ' + key + '_<capability> (type, label, default؛ 0 = نامحدود) تعریف کن؛ وگرنه آرایه خالی [] مجاز است.';
+
+      var testLine = usesDynamicDb
+        ? '• فایل تست مستقل: tests/Feature/' + studly + 'PluginTest.php (سازگار با SQLite :memory:) شامل: (۱) مسیریابی پویا با PluginDatabaseManager روی فایل SQLite موقت و بازگشت امن بدون حذف داده، (۲) ایزوله‌سازی workspace A/B، (۳) کنترل اتمیک سهمیه (OverflowException پس از پر شدن سقف)، (۴) مسدود شدن ثبت و خروجی Excel/CSV در اشتراک منقضی و (۵) عملکرد در حالت نصب مستقل (single_owner).'
+        : '• فایل تست مستقل: tests/Feature/' + studly + 'PluginTest.php (سازگار با SQLite :memory:) شامل ایزوله‌سازی workspace A/B، کنترل اتمیک سهمیه، مسدود شدن ثبت/خروجی در اشتراک منقضی و حالت نصب مستقل (single_owner).';
+
+      var promptText =
+        'بر اساس «Sazeh Plugin Standard 2.0» روی پلتفرم Laravel 12 (پشتیبانی هم‌زمان از SaaS چندمستاجری و نصب مستقل + دیتابیس مشترک و اختصاصی)، یک پلاگین دامنه کامل و مستقل برای «' + title + '» بساز و خروجی را در یک فایل ZIP جداگانه تحویل بده.\n\n' +
+        '۰) پیش‌نیازهای تأییدشده هسته (Verified Core Capabilities — هرگز کلاس یا مسیر خارج از این فهرست فرض نکن):\n' +
+        '• پکیج‌های هسته مستقیماً در packages/sazeh-core/src/ (Sazeh\\Core\\) و app/Modules/platform-settings/src/ (Saas\\PlatformConfig\\) قرار دارند (پوشه vendor/sazeh و مسیر Sazeh\\Core\\Plugins\\Contracts\\ وجود ندارند).\n' +
+        '• کلاس‌ها و سرویس‌های واقعی و آماده در هسته: Sazeh\\Core\\Contracts\\ManifestAwarePluginContract، Sazeh\\Core\\Contracts\\DomainPluginContract، Sazeh\\Core\\Contracts\\PayableContract، Sazeh\\Core\\Plugins\\DomainPluginRegistry، Sazeh\\Core\\Plugins\\PluginManifestService، Sazeh\\Core\\Plugins\\PluginDatabaseManager، Sazeh\\Core\\Tenancy\\SubscriptionAccessService (مرجع واحد اشتراک و سهمیه اتمیک)، Sazeh\\Core\\Auth\\RoleStartPageService، Sazeh\\Core\\Modules\\Module، Sazeh\\Core\\Modules\\ModuleRegistry، Sazeh\\Core\\Tenancy\\CurrentContext، Sazeh\\Core\\Tenancy\\Concerns\\BelongsToWorkspace، Sazeh\\Core\\Seo\\SitemapRegistry، App\\Modules\\Media\\Services\\MediaService، App\\Modules\\Notifications\\Services\\SmsManager، App\\Modules\\Panels\\Services\\UnifiedCheckoutService.\n' +
+        '• دستورات آماده Artisan: sazeh:make-plugin، sazeh:verify --plugin=' + key + '، sazeh:backup، sazeh:plugins:reset.\n' +
+        '• نصب بسته ZIP فعلاً دستی توسط مالک روی سرور انجام می‌شود (آپلودر ZIP تحت وب در هسته فرض نشود).\n\n' +
+        '۱) معماری، شناسایی و قرارداد هسته (Plugin Core Contract):\n' +
+        '• مسیر پوشه: app/Plugins/' + studly + '/ با namespace دقیق App\\Plugins\\' + studly + ' و کلاس‌های ' + studly + 'Plugin و ' + studly + 'ServiceProvider (کشف خودکار؛ بدون ویرایش bootstrap/providers.php یا فایل‌های هسته).\n' +
+        '• ثبت الزامی در رجیستری داخل ' + studly + 'ServiceProvider::boot(): if ($this->app->bound(DomainPluginRegistry::class)) { $this->app->make(DomainPluginRegistry::class)->register(' + studly + 'Plugin::class); }\n' +
+        '• پیاده‌سازی کامل هر ۱۲ متد ManifestAwarePluginContract در ' + studly + 'Plugin: key(), supportedModes(), homeRoute(), settingsSchema(), publicActorRoles(), billableFeatures(), payableTypes(), domainEvents(), version(), minCoreVersion(), dependencies(), manifest().\n' +
+        '• شناسه‌ها: key() = "' + key + '" (منطبق با /admin/databases)، minCoreVersion() = "' + minCore + '"، supportedModes() = [\'single_owner\', \'single_team\', \'saas_multi_tenant\', \'marketplace\']، homeRoute() = "' + key + '.home" روی /p/' + slug + '، settingsSchema() زیر گروه plugin_' + key + '.\n' +
+        '• قاعده dependencies(): نام ماژول‌های داخلی هسته هرگز ثبت نشود؛ فقط وابستگی واقعی به کلید پلاگین دامنه دیگر مجاز است (در نبود وابستگی []).\n\n' +
+        '۲) دیتابیس، چندمستاجری و مایگریشن ایمن (Tenant & Database Manager):\n' +
+        '• جداسازی داده‌ها بر اساس core_workspaces از طریق CurrentContext و BelongsToWorkspace.\n' +
+        dbRulesBlock + '\n' +
+        '• همه جداول با پیشوند ' + prefix + '*، ستون workspace_id ایندکس‌شده، یکتایی UNIQUE(workspace_id, code) و بدون ENUM (فقط string برای سازگاری MySQL/MariaDB و SQLite :memory:).\n' +
+        '• فهرست کامل جداول ' + prefix + '* در manifest()[\'tables\'] درج شود تا آمار /admin/databases و بکاپ دقیق باشد.\n\n' +
+        '۳) اشتراک، پلن و کنترل اتمیک سهمیه (Subscription & Quota Manager):\n' +
+        '• کلید فعال‌سازی روی پلن و فضای کاری: plugin.' + key + ' (در core_plan_features و core_workspace_features).\n' +
+        quotasLine + '\n' +
+        billingLine + '\n' +
+        '• مرجع واحد تصمیم‌گیری: هرگز مستقیماً چند جدول panel_orders / ps_subscriptions / core_subscriptions را کوئری نزن؛ فقط از Sazeh\\Core\\Tenancy\\SubscriptionAccessService::pluginAccess($workspaceId, \'' + key + '\') استفاده کن (پشتیبانی خودکار از هر دو حالت SaaS و standalone).\n' +
+        '• کنترل اتمیک سهمیه سمت سرور: هنگام ثبت رکوردهای دارای سقف (وب و API)، شمارش و درج را حتماً داخل SubscriptionAccessService::runWithAtomicQuota($workspaceId, $featureKey, $countCb, $createCb, ' + (usesDynamicDb ? (studly + 'Db::connectionName()') : 'null') + ') قرار بده و OverflowException را با پیام فارسی مناسب مدیریت کن تا دو درخواست هم‌زمان نتوانند از سقف عبور کنند.\n\n' +
+        '۴) منو و مرجع واحد صفحات (Menu & Permission Manager):\n' +
+        '• قرارداد یکتا (بدون ثبت تکراری): manifest() فقط مرجع فراداده و معرفی پلاگین است؛ کلاس ' + studly + 'Module (extends Sazeh\\Core\\Modules\\Module با routes(): null و views(): null) و متد pages() تنها مرجع رسمی ثبت صفحات و همگام‌سازی منوها در ModuleRegistry و /admin/menus باشد.\n' +
+        '• سطح اول (سایدبار اصلی پلتفرم): اتصال به core_menu_items با panel, key ("w.' + key + '" زیر گروه والد w.plugins.group و "p.' + key + '_admin" در پنل مالک), title, icon, type=\'page\', route, permission, sort, module=\'' + key + '\', is_active.\n' +
+        '• سطح دوم (منوی داخلی اختصاصی): در views/layouts/' + slug + '.blade.php (@extends(\'sazeh::layouts.dashboard\')) نوار تب یا زیرمنوی راست‌چین داخلی با تشخیص مسیر فعال (routeIs) بساز.\n\n' +
+        '۵) کاربران، تفکیک سه‌گانه نقش‌ها و داشبورد شروع (Role & Dashboard Manager):\n' +
+        '• جدول کاربر یا احراز هویت جدید نساز؛ کاربران، ورود، OTP، کپچا و 2FA در هسته (users) باقی می‌مانند. برای داده‌های تکمیلی اعضا فقط جدول ' + prefix + 'member_profiles با workspace_id و user_id (unsignedBigInteger->index و UNIQUE(workspace_id, user_id)) بساز.\n' +
+        '• تفکیک سه‌گانه نقش‌ها: (۱) مالک پلتفرم، (۲) مدیر/خریدار فضای کاری، (۳) نقش‌های پویا و اختصاصی کارکنان داخل همان فضای کاری (قابل تعریف توسط خریدار در core_roles / core_memberships بدون کدنویسی جدید؛ کاملاً ایزوله در سطح workspace_id).\n' +
+        '• مجوزهای ریزدانه با الگوی ' + key + '.view، ' + key + '.create، ' + key + '.edit، ' + key + '.delete، ' + key + '.export، ' + key + '.admin تعریف کن و روی هر صفحه workspace کلید permission واقعی بگذار (هرگز permission => null نگذار).\n' +
+        '• تمام صفحات اصلی قابل انتخاب به‌عنوان صفحه شروع نقش باید GET بدون پارامتر اجباری و ثبت‌شده در ' + studly + 'Module::pages() باشند تا با Sazeh\\Core\\Auth\\RoleStartPageService (/admin/plugins و POST /panel/role-start-pages) سازگار شوند.\n' +
+        '• نقش‌های کاربران عادی بیرون تیم (در صورت وجود) را در publicActorRoles() تعریف کن.\n\n' +
+        '۶) امنیت، ماتریس دسترسی هنگام انقضا و چرخه حیات (Security & Lifecycle):\n' +
+        '• احراز هویت، عضویت فضای کاری و مجوز نقش (sazeh.can:' + key + '.*) همیشه مستقل از وضعیت اشتراک اجرا شوند.\n' +
+        '• سیاست دقیق اشتراک منقضی / بدون پلن: مشاهده داشبورد محدود (can_read_dashboard) همراه با نوار تمدید (route("panels.subscribe.index")) مجاز؛ اما ثبت/ویرایش/حذف (can_write)، خروجی Excel و CSV (can_export) مسدود، و مشاهده اطلاعات حساس (can_read_sensitive) و دانلود اسناد (can_download_docs) به‌صورت پیش‌فرض بسته (فقط طبق سیاست صریح دسترسی).\n' +
+        '• از MediaService، SmsManager، SitemapRegistry و data-confirm (ممنوعیت alert/confirm/prompt) استفاده کن.\n' +
+        '• چرخه حیات ایمن: غیرفعال‌سازی پلاگین یا تغییر اتصال دیتابیس هرگز هیچ داده‌ای را حذف نکند. بسته ZIP نباید هیچ فایل هسته را بازنویسی کند یا مسیرهای ناامن (.. / symlink) داشته باشد.\n\n' +
+        '۷) پشتیبان‌گیری، موجودیت‌ها، پایش سلامت و تست (Backup & Verification):\n' +
+        '• سازگاری کامل با BackupService (/admin/backups، sazeh:backup و بازیابی تکی POST /admin/backups/restore-plugin): وجود workspace_id روی تمام جداول داده‌ای، ثبت کامل در manifest()[\'tables\'] و عبور فایل‌های آپلودی از MediaService.\n' +
+        '• بخش‌ها و موجودیت‌های دامنه: ' + entities + '.\n' +
+        (specRoles ? ('• نقش‌های کارکنان، دسترسی و صفحه شروع پیشنهادی:\n' + specRoles + '\n') : '') +
+        (specPages ? ('• صفحات و زیرمنوهای موردنیاز:\n' + specPages + '\n') : '') +
+        (specReports ? ('• گزارش‌ها، خروجی‌ها و اعلان‌ها:\n' + specReports + '\n') : '') +
+        '• Seeder داده‌های پایه تکرارپذیر (idempotent) باشد.\n' +
+        '• اجرای موفق php artisan sazeh:verify --plugin=' + key + ' بدون هیچ [FAIL] (و بدون هشدار permission => null، کلید خارجی بین‌دیتابیسی یا Schema:: ساده بدون اتصال صریح).\n' +
+        testLine + '\n' +
+        '• فایل اسکیل مجزا: .agent/skills/sazeh-plugin-' + slug + '/SKILL.md (بدون دست‌کاری sazeh-pilot-core/SKILL.md).\n' +
+        '• خروجی نهایی: یک فایل ZIP جداگانه با نام sazeh-plugin-' + slug + '.zip.';
+
+      promptOutput.textContent = promptText;
+
+      stepZipName.textContent = 'sazeh-plugin-' + slug + '.zip';
+      stepPlanKey.textContent = 'plugin.' + key;
+
+      if (dbMode === 'platform_dedicated') {
+        stepDbNote.innerHTML =
+          'در <span class="mono">/admin/databases</span> (یا <span class="mono">/admin/plugins</span> ← «تنظیم دیتابیس») اتصال <span class="mono">plugin_' + escapeHtml(key) + '</span> را بسازید یا وصل کنید (SQLite در <span class="mono">database/plugins/</span> یا MySQL/MariaDB؛ بدون ویرایش <span class="mono">.env</span> یا <span class="mono">config/database.php</span>). سپس کش را پاک کرده و برای ساخت جداول <span class="mono">' + escapeHtml(prefix) + '*</span> دکمه <strong>Migrate</strong> را در <span class="mono">/admin/databases</span> بزنید.';
+        cmdMigrate.textContent = 'php artisan optimize:clear';
+        cmdMigrateBtn.setAttribute('data-copy', 'php artisan optimize:clear');
+      } else if (dbMode === 'hybrid_optional') {
+        stepDbNote.innerHTML =
+          'برای دیتابیس مشترک دستور زیر را اجرا کنید؛ و اگر در <span class="mono">/admin/databases</span> اتصال اختصاصی <span class="mono">plugin_' + escapeHtml(key) + '</span> ساخته‌اید (بدون ویرایش <span class="mono">config/database.php</span>)، پس از پاک‌سازی کش، دکمه <strong>Migrate</strong> را در <span class="mono">/admin/databases</span> بزنید تا جداول <span class="mono">' + escapeHtml(prefix) + '*</span> روی دیتابیس اختصاصی ساخته شوند.';
+        cmdMigrate.textContent = 'php artisan optimize:clear && php artisan migrate';
+        cmdMigrateBtn.setAttribute('data-copy', 'php artisan optimize:clear && php artisan migrate');
+      } else {
+        stepDbNote.innerHTML =
+          'ایجاد جداول <span class="mono">' + escapeHtml(prefix) + '*</span> روی اتصال پیش‌فرض هسته (<span class="mono">default</span>) و بارگذاری داده‌های مرجع (در صورت وجود).';
+        cmdMigrate.textContent = 'php artisan optimize:clear && php artisan migrate';
+        cmdMigrateBtn.setAttribute('data-copy', 'php artisan optimize:clear && php artisan migrate');
+      }
+
+      var seedCmd = 'php artisan sazeh:' + slug + ':seed';
+      cmdSeed.textContent = seedCmd;
+      cmdSeedBtn.setAttribute('data-copy', seedCmd);
+
+      var testCmd = 'php artisan sazeh:verify --plugin=' + key + ' && php artisan test --filter=' + studly + 'PluginTest';
+      cmdTest.textContent = testCmd;
+      cmdTestBtn.setAttribute('data-copy', testCmd);
+
+      var prefixArg = prefix === '<prefix>_' ? '' : (' --prefix=' + prefix.replace(/_+$/, ''));
+      var scaffoldCmd = 'php artisan sazeh:make-plugin ' + studly + ' --title="' + title + '"' + prefixArg;
+      cmdScaffold.textContent = scaffoldCmd;
+      cmdScaffoldBtn.setAttribute('data-copy', scaffoldCmd);
+
+      var dbHelperTreeLine = usesDynamicDb
+        ? '<div>│   ├── Support/' + escapeHtml(studly) + 'Db.php <span style="color:#0369a1">(PluginDatabaseManager)</span></div>'
+        : '';
+
+      zipTreePreview.innerHTML =
+        '<div class="tree-dir">sazeh-plugin-' + escapeHtml(slug) + '.zip</div>' +
+        '<div>├── <span class="tree-dir">app/Plugins/' + escapeHtml(studly) + '/</span></div>' +
+        '<div>│   ├── ' + escapeHtml(studly) + 'Module.php</div>' +
+        '<div>│   ├── ' + escapeHtml(studly) + 'Plugin.php</div>' +
+        '<div>│   ├── ' + escapeHtml(studly) + 'ServiceProvider.php</div>' +
+        dbHelperTreeLine +
+        '<div>│   ├── routes.php</div>' +
+        '<div>│   ├── database/migrations/ <span style="color:#64748b">(' + escapeHtml(prefix) + '*)</span></div>' +
+        '<div>│   ├── database/seeders/</div>' +
+        '<div>│   ├── Models/ &amp; Policies/ &amp; Services/</div>' +
+        '<div>│   ├── Http/Controllers/ &amp; Middleware/</div>' +
+        '<div>│   └── views/layouts/' + escapeHtml(slug) + '.blade.php &amp; ...</div>' +
+        '<div>├── <span class="tree-dir">tests/Feature/</span></div>' +
+        '<div>│   └── ' + escapeHtml(studly) + 'PluginTest.php</div>' +
+        '<div>└── <span class="tree-dir">.agent/skills/sazeh-plugin-' + escapeHtml(slug) + '/</span></div>' +
+        '<div>    └── SKILL.md</div>';
+    }
+
+    function copyText(text, onDone) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(onDone, function () {
+          fallbackCopy(text, onDone);
+        });
+      } else {
+        fallbackCopy(text, onDone);
+      }
+    }
+
+    function fallbackCopy(text, onDone) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      if (onDone) onDone();
+    }
+
+    [fTitle, fStudly, fKey, fPrefix, fMinCore, fBilling, fDbMode, fEntities, fSpecRoles, fSpecPages, fQuotas, fSpecReports].forEach(function (el) {
+      if (!el) return;
+      el.addEventListener('input', renderTemplate);
+      el.addEventListener('change', renderTemplate);
+    });
+
+    document.getElementById('resetPromptBtn').addEventListener('click', function () {
+      fTitle.value = '';
+      fStudly.value = '';
+      fKey.value = '';
+      fPrefix.value = '';
+      if (fMinCore) fMinCore.value = '1.2.0';
+      fBilling.value = 'central_only';
+      fDbMode.value = 'hybrid_optional';
+      fEntities.value = '';
+      fSpecRoles.value = '';
+      fSpecPages.value = '';
+      fQuotas.value = '';
+      fSpecReports.value = '';
+      renderTemplate();
+    });
+
+    var copyPromptBtn = document.getElementById('copyPromptBtn');
+    var promptCopiedMsg = document.getElementById('promptCopiedMsg');
+    var copyTimer = null;
+    copyPromptBtn.addEventListener('click', function () {
+      copyText(promptOutput.textContent, function () {
+        promptCopiedMsg.classList.add('is-visible');
+        copyPromptBtn.textContent = 'کپی شد ✓';
+        clearTimeout(copyTimer);
+        copyTimer = setTimeout(function () {
+          promptCopiedMsg.classList.remove('is-visible');
+          copyPromptBtn.textContent = 'کپی پرامپت';
+        }, 2000);
+      });
+    });
+
+    function triggerTextDownload(filename, content, mime) {
+      var blob = new Blob(['\uFEFF' + content], { type: mime });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () {
+        if (a.parentNode) a.parentNode.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 60000);
+    }
+
+    document.getElementById('downloadPromptBtn').addEventListener('click', function () {
+      var key = normalizeKey(fKey.value);
+      var suffix = key === '<key>' ? 'template' : key.replace(/_/g, '-');
+      triggerTextDownload('sazeh-plugin-prompt-' + suffix + '.txt', promptOutput.textContent, 'text/plain;charset=utf-8');
+    });
+
+    document.getElementById('downloadSpecBtn').addEventListener('click', function () {
+      var title = (fTitle.value || '').trim() || '<نام_فارسی_پلاگین>';
+      var studly = normalizeStudly(fStudly.value);
+      var key = normalizeKey(fKey.value);
+      var slug = key === '<key>' ? '<slug>' : key.replace(/_/g, '-');
+      var prefix = normalizePrefix(fPrefix.value);
+      var suffix = key === '<key>' ? 'template' : slug;
+      var md =
+        '# مشخصات کسب‌وکار پلاگین: ' + title + '\n\n' +
+        '## شناسه فنی\n' +
+        '- نام کلاس / پوشه: `app/Plugins/' + studly + '/`\n' +
+        '- کلید یکتا (`key`): `' + key + '`\n' +
+        '- اسلاگ مسیر (`slug`): `' + slug + '`\n' +
+        '- پیشوند جداول (`prefix`): `' + prefix + '`\n' +
+        '- کلید مجوز پلن: `plugin.' + key + '`\n' +
+        '- حالت دیتابیس: `' + fDbMode.value + '` (`plugin_' + key + '`)\n' +
+        '- الگوی پرداخت: `' + fBilling.value + '`\n\n' +
+        '## ۱. موجودیت‌ها و بخش‌های اصلی\n' +
+        ((fEntities.value || '').trim() || '- <فهرست_موجودیت‌ها، فیلدهای کلیدی و ارتباط بین آن‌ها>') + '\n\n' +
+        '## ۲. نقش‌های کارمندان، دسترسی و صفحه شروع هر نقش\n' +
+        ((fSpecRoles.value || '').trim() || '- <نقش_۱>: مجوزها و مسیر شروع پیشنهادی پس از ورود (`RoleStartPageService`)') + '\n\n' +
+        '## ۳. صفحات و زیرمنوها\n' +
+        ((fSpecPages.value || '').trim() || '- پنل فضای کاری (`/panel`): <صفحه_۱>، <صفحه_۲>\n- پنل مدیریت کل (`/admin`): <صفحه_مدیریتی_۱>') + '\n\n' +
+        '## ۴. محدودیت‌های فروش و سهمیه‌های پلن (`billableFeatures`)\n' +
+        ((fQuotas.value || '').trim() || '- `' + key + '_max_<entity>`: سقف عددی (0 = نامحدود)\n- `' + key + '_<capability>`: قابلیت بولین') + '\n\n' +
+        '## ۵. گزارش‌ها، خروجی‌ها و اعلان‌ها\n' +
+        ((fSpecReports.value || '').trim() || '- گزارش‌ها، خروجی CSV/PDF، پیامک یا اعلان‌های موردنیاز') + '\n\n' +
+        '## دستور بررسی سلامت پس از نصب\n' +
+        '```bash\n' +
+        'php artisan optimize:clear\n' +
+        'php artisan sazeh:verify --plugin=' + key + '\n' +
+        'php artisan test --filter=' + studly + 'PluginTest\n' +
+        '```\n';
+      triggerTextDownload('spec-' + suffix + '.md', md, 'text/markdown;charset=utf-8');
+    });
+
+    document.getElementById('printGuideBtn').addEventListener('click', function () {
+      if (promptCopiedMsg) {
+        promptCopiedMsg.classList.remove('is-visible');
+      }
+      window.print();
+    });
+
+    var mobileNav = document.getElementById('mobileNav');
+    if (mobileNav) {
+      mobileNav.addEventListener('change', function () {
+        var sel = mobileNav.value;
+        if (!sel) return;
+        var target = document.querySelector(sel);
+        if (target && typeof target.scrollIntoView === 'function') {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          if (window.history && typeof window.history.replaceState === 'function') {
+            window.history.replaceState(null, '', sel);
+          }
+        } else {
+          window.location.hash = sel;
+        }
+      });
+      window.addEventListener('hashchange', function () {
+        var h = window.location.hash;
+        if (h && mobileNav.querySelector('option[value="' + h + '"]')) {
+          mobileNav.value = h;
+        }
+      });
+    }
+
+    document.querySelectorAll('.cmd-copy').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var cmd = btn.getAttribute('data-copy') || '';
+        copyText(cmd, function () {
+          var prev = btn.textContent;
+          btn.textContent = 'کپی شد';
+          setTimeout(function () { btn.textContent = prev; }, 1500);
+        });
+      });
+    });
+
+    var activeFilter = 'all';
+    var filterBtns = document.querySelectorAll('[data-filter]');
+    var refGroups = document.querySelectorAll('.ref-group');
+    var refSearch = document.getElementById('refSearch');
+    var refSearchClear = document.getElementById('refSearchClear');
+    var refEmptyNotice = document.getElementById('refEmptyNotice');
+
+    function applyRefFilter() {
+      if (refSearchClear) {
+        refSearchClear.hidden = !(refSearch.value && refSearch.value.length > 0);
+      }
+      var q = (refSearch.value || '').trim().toLowerCase();
+      var visibleGroups = 0;
+
+      refGroups.forEach(function (group) {
+        var type = group.getAttribute('data-group');
+        if (activeFilter !== 'all' && activeFilter !== type) {
+          group.classList.add('is-hidden');
+          return;
+        }
+        var rows = group.querySelectorAll('tbody tr, .rule-cell');
+        var anyRowVisible = false;
+        rows.forEach(function (row) {
+          var matchText = !q || row.textContent.toLowerCase().indexOf(q) !== -1;
+          row.classList.toggle('is-hidden', !matchText);
+          if (matchText) anyRowVisible = true;
+        });
+        group.classList.toggle('is-hidden', !anyRowVisible);
+        if (anyRowVisible) visibleGroups++;
+      });
+
+      refEmptyNotice.classList.toggle('is-visible', visibleGroups === 0);
+    }
+
+    filterBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        activeFilter = btn.getAttribute('data-filter');
+        filterBtns.forEach(function (b) {
+          var isActive = b === btn;
+          b.classList.toggle('is-active', isActive);
+          b.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        });
+        applyRefFilter();
+      });
+    });
+
+    refSearch.addEventListener('input', applyRefFilter);
+    refSearch.addEventListener('change', applyRefFilter);
+    refSearch.addEventListener('search', applyRefFilter);
+    refSearch.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && refSearch.value) {
+        refSearch.value = '';
+        applyRefFilter();
+      }
+    });
+    if (refSearchClear) {
+      refSearchClear.addEventListener('click', function () {
+        refSearch.value = '';
+        applyRefFilter();
+        refSearch.focus();
+      });
+    }
+
+    var STORAGE_KEY = 'sazeh_plugin_generic_checklist_v1';
+    var checkboxes = Array.prototype.slice.call(document.querySelectorAll('.step-check'));
+    var progressFill = document.getElementById('progressFill');
+    var progressText = document.getElementById('progressText');
+
+    function toPersianDigits(n) {
+      return String(n).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[Number(d)]; });
+    }
+
+    function saveChecklist() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(checkboxes.map(function (c) { return c.checked; })));
+      } catch (e) {}
+    }
+
+    function updateChecklistUI() {
+      var done = 0;
+      checkboxes.forEach(function (chk) {
+        var item = chk.closest('.step-item');
+        if (item) item.classList.toggle('is-done', chk.checked);
+        if (chk.checked) done++;
+      });
+      progressFill.style.width = (checkboxes.length ? Math.round((done / checkboxes.length) * 100) : 0) + '%';
+      progressText.textContent = toPersianDigits(done) + ' از ' + toPersianDigits(checkboxes.length) + ' انجام شد';
+    }
+
+    try {
+      var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      if (Array.isArray(saved)) {
+        checkboxes.forEach(function (chk, i) { chk.checked = Boolean(saved[i]); });
+      }
+    } catch (e) {}
+
+    checkboxes.forEach(function (chk) {
+      chk.addEventListener('change', function () {
+        updateChecklistUI();
+        saveChecklist();
+      });
+    });
+
+    document.getElementById('resetChecklistBtn').addEventListener('click', function () {
+      checkboxes.forEach(function (chk) { chk.checked = false; });
+      updateChecklistUI();
+      saveChecklist();
+    });
+
+    var navLinks = Array.prototype.slice.call(document.querySelectorAll('.topnav a'));
+    var sections = navLinks.map(function (a) { return document.querySelector(a.getAttribute('href')); }).filter(Boolean);
+
+    function updateActiveNav() {
+      var pos = window.scrollY + 120;
+      var current = sections.length ? sections[0].id : '';
+      sections.forEach(function (sec) {
+        if (sec.offsetTop <= pos) current = sec.id;
+      });
+      navLinks.forEach(function (a) {
+        a.classList.toggle('is-active', a.getAttribute('href') === '#' + current);
+      });
+    }
+
+    window.addEventListener('scroll', updateActiveNav, { passive: true });
+
+    renderTemplate();
+    updateChecklistUI();
+    updateActiveNav();
+  })();
+  </script>
+</body>
+</html>

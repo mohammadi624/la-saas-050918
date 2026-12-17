@@ -10,6 +10,7 @@ class SazehBackupCommand extends Command
     protected $signature = 'sazeh:backup
         {--format=zip : فرمت خروجی (zip, sql, json)}
         {--no-files : عدم قرارگیری فایل‌های آپلودشده در آرشیو ZIP}
+        {--no-plugin-dbs : عدم قرارگیری دیتابیس‌های اختصاصی پلاگین‌ها در بکاپ}
         {--with-code : قرارگیری سورس کد پروژه (بدون vendor و .env) در آرشیو ZIP}
         {--cleanup : حذف خودکار بکاپ‌های منقضی‌شده بر اساس تنظیمات نگهداری}';
 
@@ -24,9 +25,14 @@ class SazehBackupCommand extends Command
         }
 
         $includeFiles = !$this->option('no-files');
+        $includePluginDbs = !$this->option('no-plugin-dbs');
         $includeCode = (bool) $this->option('with-code');
-        $res = $backup->createFullBackup($format, $includeFiles, true, null, $includeCode);
-        $this->info("بکاپ کامل با موفقیت ذخیره شد: {$res['filename']} ({$res['tables_count']} جدول، {$res['total_rows']} ردیف)");
+        $res = $backup->createFullBackup($format, $includeFiles, true, null, $includeCode, $includePluginDbs);
+        $pdbCount = (int) ($res['plugin_databases_count'] ?? 0);
+        $pdbNote = $pdbCount > 0
+            ? " + {$pdbCount} دیتابیس اختصاصی پلاگین ({$res['plugin_tables_count']} جدول، {$res['plugin_rows_count']} ردیف)"
+            : '';
+        $this->info("بکاپ کامل با موفقیت ذخیره شد: {$res['filename']} ({$res['tables_count']} جدول هسته، {$res['total_rows']} ردیف{$pdbNote})");
 
         if ($this->option('cleanup')) {
             $deleted = $backup->cleanupExpiredBackups();
