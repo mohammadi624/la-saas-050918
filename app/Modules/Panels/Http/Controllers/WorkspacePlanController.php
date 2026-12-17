@@ -337,9 +337,21 @@ class WorkspacePlanController extends Controller
         ]);
     }
 
-    public function showSandbox(Request $request, PanelTransaction $transaction): View
+    public function showSandbox(Request $request, PanelTransaction $transaction): View|RedirectResponse
     {
         abort_unless((int) $transaction->user_id === (int) $request->user()->getKey(), 403);
+
+        if ($transaction->status === 'verified') {
+            return redirect()
+                ->route('panels.orders.invoice', ['order' => $transaction->order_id])
+                ->with('info', 'این تراکنش قبلاً با موفقیت پرداخت شده است.');
+        }
+
+        if ($transaction->status === 'failed') {
+            return redirect()
+                ->route('panels.subscribe.index')
+                ->with('error', 'این تراکنش منقضی یا ناموفق شده است. لطفاً سفارش جدیدی ثبت کنید.');
+        }
 
         $order = $transaction->order()->with('panel')->firstOrFail();
         $sandboxRow = Schema::hasTable('payment_gateways')
@@ -358,6 +370,18 @@ class WorkspacePlanController extends Controller
     public function completeSandbox(Request $request, PanelTransaction $transaction): RedirectResponse
     {
         abort_unless((int) $transaction->user_id === (int) $request->user()->getKey(), 403);
+
+        if ($transaction->status === 'verified') {
+            return redirect()
+                ->route('panels.orders.invoice', ['order' => $transaction->order_id])
+                ->with('info', 'این تراکنش قبلاً تایید و اعمال شده است.');
+        }
+
+        if ($transaction->status === 'failed') {
+            return redirect()
+                ->route('panels.subscribe.index')
+                ->with('error', 'این تراکنش قبلاً ناموفق ثبت شده است.');
+        }
 
         $action = $request->input('action') === 'cancel' ? 'NOK' : 'OK';
         $result = $this->checkoutService->verifyAndActivate($transaction, ['Status' => $action]);

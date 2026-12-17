@@ -315,31 +315,61 @@ final class SubscriptionCheckoutService
             ];
         }
 
+        if ($transaction->status === 'failed' || $order->status === 'failed') {
+            return [
+                'ok' => false,
+                'message' => 'این تراکنش قبلاً ناموفق ثبت شده و قابل بررسی مجدد نیست.',
+                'order' => $order,
+            ];
+        }
+
         $gateway = $this->gateways->resolve($transaction->gateway);
         $verify = $gateway->verify((string) $transaction->authority, (int) $transaction->amount, $payload);
 
         if (! ($verify['ok'] ?? false)) {
-            $metaArr = is_array($order->meta) ? $order->meta : [];
-            $walletUsed = (int) ($metaArr['wallet_used_minor'] ?? 0);
-            if ($walletUsed > 0 && (int) $order->user_id > 0) {
-                $this->walletService()?->refundToUserWallet(
-                    (int) $order->user_id,
-                    $walletUsed,
-                    (string) ($order->invoice_number ?: ('ORD-' . $order->getKey())),
-                    "بازگشت وجه کیف پول به علت عدم تایید تراکنش بانکی {$order->invoice_number}"
-                );
-            }
-            $transaction->update([
-                'status' => 'failed',
-                'raw_response' => $verify['raw'] ?? $payload,
-            ]);
-            $order->update(['status' => 'failed']);
+            return DB::transaction(function () use ($transaction, $order, $verify, $payload): array {
+                $lockedTx = PanelTransaction::query()->whereKey($transaction->getKey())->lockForUpdate()->first();
+                $lockedOrder = PanelOrder::query()->whereKey($order->getKey())->lockForUpdate()->first();
 
-            return [
-                'ok' => false,
-                'message' => $verify['message'] ?? 'پرداخت ناموفق بود یا توسط کاربر لغو شد.',
-                'order' => $order,
-            ];
+                if ($lockedTx && $lockedTx->status === 'verified' && $lockedOrder && $lockedOrder->status === 'paid') {
+                    return [
+                        'ok' => true,
+                        'message' => "تراکنش با کد پیگیری {$lockedTx->ref_id} قبلاً تایید شده است.",
+                        'order' => $lockedOrder,
+                    ];
+                }
+
+                if ($lockedTx && $lockedTx->status === 'failed') {
+                    return [
+                        'ok' => false,
+                        'message' => 'این تراکنش قبلاً ناموفق ثبت شده است.',
+                        'order' => $lockedOrder ?? $order,
+                    ];
+                }
+
+                $metaArr = is_array($order->meta) ? $order->meta : [];
+                $walletUsed = (int) ($metaArr['wallet_used_minor'] ?? 0);
+                if ($walletUsed > 0 && (int) $order->user_id > 0) {
+                    $this->walletService()?->refundToUserWallet(
+                        (int) $order->user_id,
+                        $walletUsed,
+                        (string) ($order->invoice_number ?: ('ORD-' . $order->getKey())),
+                        "بازگشت وجه کیف پول به علت عدم تایید تراکنش بانکی {$order->invoice_number}"
+                    );
+                }
+
+                ($lockedTx ?? $transaction)->update([
+                    'status' => 'failed',
+                    'raw_response' => $verify['raw'] ?? $payload,
+                ]);
+                ($lockedOrder ?? $order)->update(['status' => 'failed']);
+
+                return [
+                    'ok' => false,
+                    'message' => $verify['message'] ?? 'پرداخت ناموفق بود یا توسط کاربر لغو شد.',
+                    'order' => ($lockedOrder ?? $order)->fresh(),
+                ];
+            });
         }
 
         $refId = (string) ($verify['ref_id'] ?? $transaction->authority);

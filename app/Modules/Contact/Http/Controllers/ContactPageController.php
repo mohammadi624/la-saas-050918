@@ -150,9 +150,19 @@ class ContactPageController extends Controller
             $rules['phone'] = ['required', 'string', 'max:40'];
             $rules['extension'] = ['nullable', 'string', 'max:24'];
         } else {
+            $safeUrlRule = static function (string $attribute, mixed $value, \Closure $fail): void {
+                $val = trim((string) $value);
+                if ($val === '') {
+                    return;
+                }
+                $scheme = strtolower((string) parse_url($val, PHP_URL_SCHEME));
+                if (! in_array($scheme, ['http', 'https', 'mailto'], true)) {
+                    $fail('نشانی واردشده باید با http://، https:// یا mailto: شروع شود.');
+                }
+            };
             $rules['platform_key'] = ['required', 'string', 'max:32'];
-            $rules['url'] = ['required', 'string', 'max:500'];
-            $rules['logo_url'] = ['nullable', 'string', 'max:500'];
+            $rules['url'] = ['required', 'string', 'max:500', $safeUrlRule];
+            $rules['logo_url'] = ['nullable', 'string', 'max:500', $safeUrlRule];
         }
 
         $data = $request->validate($rules);
@@ -197,9 +207,19 @@ class ContactPageController extends Controller
             $rules['phone'] = ['required', 'string', 'max:40'];
             $rules['extension'] = ['nullable', 'string', 'max:24'];
         } else {
+            $safeUrlRule = static function (string $attribute, mixed $value, \Closure $fail): void {
+                $val = trim((string) $value);
+                if ($val === '') {
+                    return;
+                }
+                $scheme = strtolower((string) parse_url($val, PHP_URL_SCHEME));
+                if (! in_array($scheme, ['http', 'https', 'mailto'], true)) {
+                    $fail('نشانی واردشده باید با http://، https:// یا mailto: شروع شود.');
+                }
+            };
             $rules['platform_key'] = ['required', 'string', 'max:32'];
-            $rules['url'] = ['required', 'string', 'max:500'];
-            $rules['logo_url'] = ['nullable', 'string', 'max:500'];
+            $rules['url'] = ['required', 'string', 'max:500', $safeUrlRule];
+            $rules['logo_url'] = ['nullable', 'string', 'max:500', $safeUrlRule];
         }
 
         $data = $request->validate($rules);

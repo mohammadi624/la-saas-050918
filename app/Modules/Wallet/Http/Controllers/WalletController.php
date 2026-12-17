@@ -176,6 +176,12 @@ class WalletController extends Controller
         if ($redir = $this->redirectIfPublicCustomerWithoutContext($request)) {
             return $redir;
         }
+
+        $request->merge([
+            'sheba_number' => \Sazeh\Core\Support\Identifier::toLatinDigits((string) $request->input('sheba_number', '')),
+            'card_number' => \Sazeh\Core\Support\Identifier::toLatinDigits((string) $request->input('card_number', '')),
+        ]);
+
         $userId = (int) $request->user()->getKey();
         $data = $request->validate([
             'sheba_number' => ['required', 'string', 'max:40'],
@@ -225,6 +231,11 @@ class WalletController extends Controller
             return back()->withErrors(['payout' => 'حساب کیف پول برای شما ایجاد نشد؛ لطفاً با پشتیبانی تماس بگیرید.']);
         }
         $svc->releaseMaturedPendingCommissions((int) $account->id);
+
+        $request->merge([
+            'amount_minor' => \Sazeh\Core\Support\Identifier::toLatinDigits((string) $request->input('amount_minor', '')),
+            'iban' => \Sazeh\Core\Support\Identifier::toLatinDigits((string) $request->input('iban', '')),
+        ]);
 
         $data = $request->validate([
             'amount_minor' => ['required', 'integer', 'min:1'],

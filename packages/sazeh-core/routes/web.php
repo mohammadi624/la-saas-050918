@@ -52,14 +52,7 @@ Route::prefix(config('sazeh.panels.platform.prefix', 'admin'))->name('sazeh.plat
         Route::get('/workspaces', [WorkspaceController::class, 'index'])->name('workspaces');
         Route::get('/audit', [AuditController::class, 'index'])->name('audit');
         
-        // --- روت جدید اضافه شده در اینجا ---
-        Route::get('/platform-config', [\Sazeh\Core\Http\Controllers\Platform\PlatformConfigController::class, 'index'])->name('platform-config');
-        
-        // اگر می‌خواهید موقتاً تست کنید، خط بالا را کامنت کنید و این دو خط را از کامنت درآورید:
-        // Route::get('/platform-config', function () {
-        //     return 'صفحه تنظیمات پلتفرم (تست)';
-        // })->name('platform-config');
-        // ---------------------------------
+        // روت تنظیمات پلتفرم توسط ماژول app/Modules/platform-settings مدیریت می‌شود
 
         Route::get('/h/{item}', [\Sazeh\Core\Http\Controllers\HtmlPageController::class, 'show'])->whereNumber('item')->name('html');
     });
