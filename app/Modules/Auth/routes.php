@@ -29,6 +29,17 @@ Route::middleware('web')->group(function () {
         : 'owner-portal';
 
     Route::prefix($ownerPrefix)->group(function () {
+        Route::get('/', [PlatformOwnerAuthController::class, 'showPortal'])
+            ->name('sazeh.platform.portal');
+        Route::get('/plugins/{key}', [PlatformOwnerAuthController::class, 'showPluginDashboard'])
+            ->where('key', '[a-zA-Z0-9_-]+')
+            ->name('sazeh.platform.portal.plugin');
+        Route::put('/plugins/{key}/settings', [PlatformOwnerAuthController::class, 'savePluginSettings'])
+            ->where('key', '[a-zA-Z0-9_-]+')
+            ->name('sazeh.platform.portal.plugin.settings');
+        Route::post('/plugins/{key}/toggle', [PlatformOwnerAuthController::class, 'togglePluginFromPortal'])
+            ->where('key', '[a-zA-Z0-9_-]+')
+            ->name('sazeh.platform.portal.plugin.toggle');
         Route::get('/login', [PlatformOwnerAuthController::class, 'showLogin'])->name('sazeh.platform.login');
         Route::post('/login', [PlatformOwnerAuthController::class, 'verifyCredentials'])
             ->middleware('throttle:20,1')
